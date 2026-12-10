@@ -263,18 +263,29 @@ def _support(info: dict, samples: list[dict]) -> float:
             return float(info[k])
         except (KeyError, TypeError, ValueError):
             pass
-    dv = []
-    for smp in samples:
-        try:
-            dv.append(float(smp.get("DV", "")))
-        except ValueError:
-            pass
-    return max(dv) if dv else np.nan
+    for key in ("DV", "AD"):          # DV: Sniffles/Severus; AD: alt reads (single value or ref,alt,...)
+        vals = []
+        for smp in samples:
+            v = smp.get(key, "")
+            parts = [x for x in v.split(",") if x not in ("", ".")]
+            try:
+                nums = [float(x) for x in parts]
+            except ValueError:
+                continue
+            if nums:
+                vals.append(sum(nums[1:]) if len(nums) > 1 else nums[0])
+        if vals:
+            return max(vals)
+    return np.nan
 
 
 def parse_sv_vcf(path: str, pass_only: bool = True, min_support: int = 0) -> pd.DataFrame:
     """
-    Sniffles2 (wf-human-variation) or Severus (wf-somatic-variation) SV VCF -> junction table.
+    SV VCF -> junction table. Tested with Sniffles2 (wf-human-variation), the
+    wf-somatic-variation SV VCF and breakend-style truth sets.
+    Any record whose ALT uses breakend notation (N[chr:pos[ ...) is read as a breakend,
+    whatever its SVTYPE (truth sets write DELs that way), and each breakend pair
+    (two records, one per side) is drawn once.
     Each row: chrom1,pos1,side1, chrom2,pos2,side2, svtype, svlen, support, id
     (side = which flank the junction keeps; drives where arcs attach on CN segments)
     Insertions are kept with chrom2 = None (drawn as ticks, not arcs).
@@ -283,7 +294,7 @@ def parse_sv_vcf(path: str, pass_only: bool = True, min_support: int = 0) -> pd.
     if raw.empty:
         return pd.DataFrame(columns=["chrom1", "pos1", "side1", "chrom2", "pos2", "side2",
                                      "svtype", "svlen", "support", "id", "filter"])
-    out = []
+    out, seen = [], set()
     for r in raw.itertuples(index=False):
         info = r.INFO
         if pass_only and r.FILTER not in ("PASS", "."):
@@ -301,11 +312,18 @@ def parse_sv_vcf(path: str, pass_only: bool = True, min_support: int = 0) -> pd.
         rec = dict(chrom1=r.CHROM, pos1=r.POS, chrom2=None, pos2=np.nan, side1="L", side2="R",
                    svtype=svtype, svlen=svlen, support=support, id=r.ID, filter=r.FILTER)
 
-        if svtype == "BND":
-            o = bnd_orientation(r.ALT)
-            if o:
-                rec.update(chrom2=o[0], pos2=o[1], side1=o[2], side2=o[3])
-            elif "CHR2" in info:                       # older Sniffles style
+        o = bnd_orientation(r.ALT)
+        if o:                                          # breakend notation, any SVTYPE
+            pchrom = "chr" + o[0][3:] if o[0].startswith("CHR") else o[0]   # 'CHR6' -> 'chr6'
+            rec.update(chrom2=pchrom, pos2=o[1], side1=o[2], side2=o[3])
+            a = (norm_chrom(r.CHROM), r.POS, o[2])
+            b = (norm_chrom(pchrom), o[1], o[3])
+            key = (a, b) if a <= b else (b, a)
+            if key in seen:                            # the mate record of a pair already drawn
+                continue
+            seen.add(key)
+        elif svtype == "BND":
+            if "CHR2" in info:                         # older Sniffles style
                 rec.update(chrom2=info["CHR2"], pos2=end)
             else:
                 continue

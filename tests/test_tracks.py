@@ -164,3 +164,41 @@ def test_tumour_normal_ratio_removes_shared_bias(somatic):
     b_ratio = T.rebin(r, w, "cn_est", 60).cn_est.std()
     assert b_ratio < 0.7 * b_only
     assert abs(r.cn_est.median() - 2) < 0.15
+
+
+# Lines copied from the real COLO829 files (wf-somatic-variation SV VCF and the hg38 truth set)
+REAL_SOMATIC = (
+    "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tCOLO829\n"
+    "chr1\t16634232\ti_3\tC\t<INS>\t.\tPASS\tEND=16634256;SVTYPE=INS;SVINSLEN=348\t"
+    "DP:AF:AD:NDP:NAF:NAD\t139:0.0504:7:307:0.0033:1\n"
+    "chr1\t33053495\tr_0_0\tA\tAAA[CHR6:2919923[\t.\tPASS\tSVTYPE=BND;MATEID=r_0_1;SVINSLEN=2\t"
+    "DP:AF:AD:NDP:NAF:NAD\t123:0.0569:7:137:0:0\n"
+    "chr6\t2919923\tr_0_1\tC\t]CHR1:33053495]AAC\t.\tPASS\tSVTYPE=BND;MATEID=r_0_0;SVINSLEN=2\t"
+    "DP:AF:AD:NDP:NAF:NAD\t120:0.06:7:130:0:0\n")
+REAL_TRUTH = (
+    "##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\tFORMAT\tCOLO829\n"
+    "X\t34041661\ttruthset_68_1\tC\tC[X:34044588[\t.\tPASS\tSVLEN=2927;SVTYPE=DEL\tGT\t1/1\n"
+    "X\t34044588\ttruthset_68_2\tG\t]X:34041661]C\t.\tPASS\tSVLEN=2927;SVTYPE=DEL\tGT\t1/1\n")
+
+
+def test_real_somatic_vcf(tmp_path):
+    p = tmp_path / "s.vcf"
+    p.write_text(REAL_SOMATIC)
+    sv = T.parse_sv_vcf(str(p), min_support=5)
+    assert list(sv.svtype) == ["INS", "BND"]                 # mate record r_0_1 not drawn twice
+    bnd = sv[sv.svtype == "BND"].iloc[0]
+    assert (bnd.chrom2, bnd.pos2, bnd.side1, bnd.side2) == ("chr6", 2919923, "L", "R")
+    assert bnd.support == 7                                  # tumour AD
+    assert len(T.parse_sv_vcf(str(p), min_support=8)) == 0
+
+
+def test_real_truth_breakend_dels(tmp_path):
+    p = tmp_path / "t.vcf"
+    p.write_text(REAL_TRUTH)
+    sv = T.parse_sv_vcf(str(p), pass_only=False)
+    assert len(sv) == 1                                      # pair -> one junction
+    d = sv.iloc[0]
+    assert (d.svtype, d.chrom1, d.pos1, d.pos2, d.side1, d.side2) == ("DEL", "X", 34041661, 34044588, "L", "R")
+    w = T.parse_windows("chrX:34.0e6-34.1e6")                # 'X' and 'chrX' match
+    g = T.junction_geometry(sv, w, None, 0, 1)
+    assert len(g["arcs"]) == 1

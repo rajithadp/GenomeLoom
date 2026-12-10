@@ -40,8 +40,9 @@ fit in RAM. Even faster: bgzip + `tabix -p bed` the bedMethyl and `pip install p
   Set the depth by hand for aneuploid tumours.
 
 ## Somatic (tumour/normal) data
-Outputs of **wf-somatic-variation** are recognised too: the Severus SV VCF
-(`{alias}.wf-somatic-sv.vcf.gz`, read support taken from FORMAT `DV`), tumour and normal
+Outputs of **wf-somatic-variation** are recognised too: the SV VCF
+(`{alias}.wf-somatic-sv.vcf.gz`; Severus in current releases, nanomonsv in older ones such as
+the COLO829 2024.03 data; read support from FORMAT `DV` or `AD`), tumour and normal
 mosdepth regions, and tumour/normal bedMethyl (shown as two methylation tracks).
 With a matched normal, CN is estimated from the **tumour/normal depth ratio**, which removes
 coverage biases shared by both samples. A truth set or second caller can be overlaid as grey
