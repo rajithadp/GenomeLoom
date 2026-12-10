@@ -9,3 +9,9 @@ __pycache__/
 *.crai
 *.bai
 test_data/
+
+# Windows metadata files
+*:Zone.Identifier
+
+# R history
+.Rhistory
