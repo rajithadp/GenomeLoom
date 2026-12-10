@@ -4,6 +4,7 @@ import sys
 from pathlib import Path
 
 import numpy as np
+import pandas as pd
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -202,3 +203,17 @@ def test_real_truth_breakend_dels(tmp_path):
     w = T.parse_windows("chrX:34.0e6-34.1e6")                # 'X' and 'chrX' match
     g = T.junction_geometry(sv, w, None, 0, 1)
     assert len(g["arcs"]) == 1
+
+
+def test_cn_axis_top_ignores_gap_rows():
+    # COLO829 bug: coverage only (no CNV calls) + the NaN gap rows from rebin() made the
+    # axis top NaN, so the coverage dots were clipped away and never drawn.
+    w = T.parse_windows("chr1:0-1e6\nchr6:0-1e6")
+    df = pd.DataFrame({"chrom": ["chr1"] * 10 + ["chr6"] * 10,
+                       "start": list(range(0, 1_000_000, 100_000)) * 2,
+                       "end": list(range(100_000, 1_100_000, 100_000)) * 2,
+                       "cn_est": [2.0] * 10 + [5.0] * 10})
+    pts = T.rebin(df, w, "cn_est", n_bins=20)
+    assert pts["cn_est"].isna().any()                        # gap rows are there
+    top = T.cn_axis_top(pd.DataFrame(), pts, 2)
+    assert np.isfinite(top) and 4.9 < top < 5.1

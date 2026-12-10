@@ -313,12 +313,7 @@ def tf1(v):
 
 has_cn = not cn_segs.empty or not cov_pts.empty
 y_default = ploidy if has_cn else 0.0
-cn_vals = []
-if not cn_segs.empty:
-    cn_vals.append(cn_segs["cn"].to_numpy())
-if not cov_pts.empty:
-    cn_vals.append(np.percentile(cov_pts["cn_est"], 99.5, keepdims=True))
-cn_top = max([v.max() for v in cn_vals] + [ploidy + 1]) if cn_vals else 1.0
+cn_top = T.cn_axis_top(cn_segs, cov_pts, ploidy)
 # everything in the CN panel is drawn in transformed units; hovers show the real CN
 arc_t = arc_scale * (tf1(cn_top) / cn_top if y_scale != "Linear" else 1.0)
 ymax_cn = cn_cap if cn_cap > 0 else None

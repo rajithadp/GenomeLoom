@@ -487,6 +487,19 @@ def tumour_normal_cn(tumour: pd.DataFrame, normal: pd.DataFrame, med_t: float, m
     return m
 
 
+def cn_axis_top(cn_segs: pd.DataFrame, cov_pts: pd.DataFrame, ploidy: float) -> float:
+    """
+    Highest CN the y-axis must show: the largest segment CN and the 99.5th percentile of
+    the coverage points (NaN-safe: rebin() inserts NaN rows to break lines between windows).
+    """
+    vals = [ploidy + 1]
+    if cn_segs is not None and not cn_segs.empty:
+        vals.append(float(np.nanmax(cn_segs["cn"])))
+    if cov_pts is not None and not cov_pts.empty and cov_pts["cn_est"].notna().any():
+        vals.append(float(np.nanpercentile(cov_pts["cn_est"], 99.5)))
+    return max(v for v in vals if np.isfinite(v))
+
+
 def rebin(df: pd.DataFrame, wins: list[Window], value_col: str, n_bins: int = 600,
           weight_col: str | None = None) -> pd.DataFrame:
     """Aggregate fine bins/CpGs into ~n_bins points across the view (weighted mean)."""
