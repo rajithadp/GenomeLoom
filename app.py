@@ -1,0 +1,581 @@
+"""
+gTrack-style viewer for wf-human-variation outputs.
+
+    streamlit run app.py
+
+Point it at a wf-human-variation output folder (recommended: no upload limit,
+low memory, files are streamed and filtered to the windows you ask for), or
+upload individual files.
+"""
+import glob
+import hashlib
+import os
+
+import numpy as np
+import pandas as pd
+import plotly.graph_objects as go
+import streamlit as st
+from plotly.subplots import make_subplots
+
+import tracks as T
+
+st.set_page_config(page_title="gTrack-style viewer", layout="wide")
+
+SV_COLORS = {"DEL": "#d62728", "DUP": "#1f77b4", "INV": "#ff7f0e",
+             "BND": "#9467bd", "INS": "#2ca02c", "UNK": "#7f7f7f"}
+HP_COLORS = {"Aggregate": "#444444", "HP1": "#e377c2", "HP2": "#17becf"}
+CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "gtrack_viewer")
+
+# wf-human-variation file name patterns, relative to the output folder
+PATTERNS = {
+    "sv":   "{a}.wf_sv.vcf.gz",
+    "cnv":  "{a}.wf_cnv.vcf.gz",
+    "depth": "{a}.regions.bed.gz",
+    "meth": "{a}.wf_mods.bedmethyl.gz",
+    "hp1":  "{a}.wf_mods.1.bedmethyl.gz",
+    "hp2":  "{a}.wf_mods.2.bedmethyl.gz",
+}
+
+
+# ---------------------------------------------------------------------------
+# Input handling
+# ---------------------------------------------------------------------------
+def save_upload(up) -> str | None:
+    """Write an upload to a content-addressed path, so caching keys stay stable across reruns."""
+    if up is None:
+        return None
+    data = up.getvalue()
+    h = hashlib.sha1(data).hexdigest()[:12]
+    os.makedirs(CACHE_DIR, exist_ok=True)
+    path = os.path.join(CACHE_DIR, f"{h}_{os.path.basename(up.name)}")
+    if not os.path.exists(path):
+        with open(path, "wb") as fh:
+            fh.write(data)
+    return path
+
+
+def file_key(path):
+    """(path, mtime, size): cache invalidates when the file changes."""
+    if not path:
+        return None
+    st_ = os.stat(path)
+    return (path, st_.st_mtime, st_.st_size)
+
+
+DEFAULT_REGIONS = "chr8:122,000,000-134,000,000\nchr14:104,500,000-106,500,000"
+ss = st.session_state
+ss.setdefault("regions", DEFAULT_REGIONS)
+ss.setdefault("history", [])
+ss.setdefault("nav", 0)
+if "pending_region" in ss:                      # set by a click / jump on the previous run
+    new = ss.pop("pending_region")
+    if new != ss["regions"]:
+        if not ss.pop("pending_is_back", False):
+            ss["history"].append(ss["regions"])
+        ss["regions"] = new
+
+
+def navigate(region: str, back: bool = False):
+    ss["pending_region"] = region
+    ss["pending_is_back"] = back
+    ss["nav"] += 1                              # fresh chart key, so the old selection is dropped
+    st.rerun()
+
+
+with st.sidebar:
+    st.header("Data")
+    mode = st.radio("Source", ["Output folder", "Upload files"], horizontal=True,
+                    help="Folder mode has no size limit and streams large files.")
+    paths = {k: None for k in PATTERNS}
+    paths["genes"] = None
+
+    if mode == "Output folder":
+        folder = st.text_input("wf-human-variation output folder", value="test_data")
+        found = sorted({os.path.basename(p).split(".wf_")[0]
+                        for p in glob.glob(os.path.join(folder, "*.wf_*"))})
+        if found:
+            alias = st.selectbox("Sample (alias)", found)
+            for k, pat in PATTERNS.items():
+                p = os.path.join(folder, pat.format(a=alias))
+                paths[k] = p if os.path.exists(p) else None
+            st.caption("Found: " + (", ".join(k for k, v in paths.items() if v) or "nothing"))
+        else:
+            st.warning("No `*.wf_*` files in that folder.")
+        alt_cn = st.text_input("Other CN segments (optional BED: chrom start end cn)", value="",
+                               help="e.g. QDNAseq segments or your own caller. Overrides the CNV VCF.")
+        if alt_cn.strip() and os.path.exists(alt_cn.strip()):
+            paths["cnv"] = alt_cn.strip()
+        default_gtf = next(iter(sorted(glob.glob(os.path.join(folder, "*.gtf*")) +
+                                   glob.glob(os.path.join(folder, "*.bed12*")))), "")
+        gene_path = st.text_input("Gene annotation (GTF or BED12)", value=default_gtf,
+                                  help="GENCODE 'basic' GTF recommended. Parsed once, then cached.")
+        paths["genes"] = gene_path.strip() if gene_path.strip() and os.path.exists(gene_path.strip()) else None
+        alt_depth = st.text_input("Other depth file (optional bedGraph)", value="")
+        if alt_depth.strip() and os.path.exists(alt_depth.strip()):
+            paths["depth"] = alt_depth.strip()
+    else:
+        paths["sv"] = save_upload(st.file_uploader("SV VCF (wf_sv.vcf.gz)", type=["vcf", "gz"]))
+        paths["cnv"] = save_upload(st.file_uploader("CN: wf_cnv.vcf.gz or BED (chrom start end cn)",
+                                                    type=["vcf", "gz", "bed", "bedgraph", "txt"]))
+        paths["depth"] = save_upload(st.file_uploader("Depth: regions.bed.gz / bedGraph",
+                                                      type=["bed", "gz", "bedgraph"]))
+        paths["meth"] = save_upload(st.file_uploader("bedMethyl (aggregate)", type=["bed", "gz", "bedmethyl"]))
+        paths["hp1"] = save_upload(st.file_uploader("bedMethyl HP1 (optional)", type=["bed", "gz", "bedmethyl"]))
+        paths["hp2"] = save_upload(st.file_uploader("bedMethyl HP2 (optional)", type=["bed", "gz", "bedmethyl"]))
+        paths["genes"] = save_upload(st.file_uploader("Gene annotation (GTF / BED12)", type=["gtf", "gz", "bed"]))
+
+    st.header("Windows")
+    region_text = st.text_area(
+        "One or more regions (gTrack multi-window)", key="regions",
+        help="chr:start-end, one per line or comma-separated. 1.2e6 notation works. "
+             "'chr8' and '8' are treated as the same chromosome. "
+             "Click a junction, gene or point in the plot to zoom there.")
+    b1, b2, b3 = st.columns(3)
+    back_clicked = b1.button("◀ Back", disabled=not ss["history"], use_container_width=True)
+    out_clicked = b2.button("Zoom out", use_container_width=True)
+    reset_clicked = b3.button("Reset", use_container_width=True)
+    zoom_pad = st.number_input("Zoom padding around a click (bp)", 1_000, 5_000_000, 50_000, step=10_000)
+
+    with st.expander("Junctions", expanded=True):
+        pass_only = st.checkbox("PASS only", value=True)
+        min_support = st.number_input("Min supporting reads", 0, 1000, 5)
+        show_types = st.multiselect("SV types", list(SV_COLORS)[:-1], default=["DEL", "DUP", "INV", "BND", "INS"])
+        min_len = st.number_input("Min SV length (bp, intra-chromosomal)", 0, 10_000_000, 1_000, step=1_000)
+        arc_scale = st.slider("Arc height (CN units)", 0.5, 10.0, 2.5, 0.5)
+        max_junctions = st.number_input("Max junctions drawn (highest support first)", 10, 5000, 300, step=50,
+                                        help="Keeps busy genomes (chromothripsis, many BNDs) readable and fast.")
+
+    with st.expander("Copy number", expanded=True):
+        ploidy = st.number_input("Baseline ploidy", 1.0, 8.0, 2.0, 1.0)
+        diploid_depth = st.number_input("Depth at baseline ploidy (0 = genome-wide median)", 0.0, 1000.0, 0.0,
+                                        help="0 estimates it once from the whole depth file (autosomes). "
+                                             "Set it by hand for aneuploid tumours where the median "
+                                             "isn't the baseline-ploidy depth.")
+        cn_cap = st.number_input("Y-axis max (0 = auto)", 0.0, 200.0, 0.0)
+        y_scale = st.radio("Y scale", ["Linear", "Square root", "Log2(CN+1)"], horizontal=True,
+                           help="Non-linear scales keep CN 1-3 readable next to high-level amplicons.")
+        n_bins = st.slider("Coverage points per view", 100, 3000, 800, 100)
+
+    with st.expander("Genes", expanded=True):
+        gene_types = st.multiselect("Gene types", ["protein_coding", "lncRNA", "IG/TR genes", "other"],
+                                    default=["protein_coding", "IG/TR genes"])
+        highlight_txt = st.text_input("Always label these genes", value="MYC",
+                                      help="Comma-separated. Genes containing a breakpoint are always "
+                                           "labelled and drawn in red.")
+        label_limit = st.slider("Label all genes when fewer than", 10, 300, 80, 10)
+        max_gene_rows = st.slider("Max gene rows", 1, 12, 5)
+
+    with st.expander("Methylation", expanded=True):
+        meth_tracks = st.multiselect("Tracks", ["Aggregate", "HP1", "HP2"],
+                                     default=["HP1", "HP2"] if paths["hp1"] else ["Aggregate"])
+        mod_code = st.selectbox("Modification", ["m", "h"], format_func={"m": "5mC", "h": "5hmC"}.get)
+        min_cov = st.number_input("Min valid coverage per CpG", 1, 200, 5)
+        meth_bins = st.slider("Methylation points per view", 100, 3000, 1000, 100)
+
+
+# ---------------------------------------------------------------------------
+# Cached loaders (keyed on file path + mtime + region text)
+# ---------------------------------------------------------------------------
+@st.cache_data(show_spinner="Reading SV VCF…")
+def load_sv(key, pass_only, min_support):
+    return T.parse_sv_vcf(key[0], pass_only=pass_only, min_support=min_support)
+
+
+@st.cache_data(show_spinner="Reading CN segments…")
+def load_cn(key, region_text):
+    return T.read_cn_segments(key[0], T.parse_windows(region_text))
+
+
+@st.cache_data(show_spinner="Reading depth…")
+def load_depth(key, region_text):
+    return T.read_depth(key[0], T.parse_windows(region_text))
+
+
+@st.cache_data(show_spinner="Reading bedMethyl (streaming)…")
+def load_meth(key, region_text, mod_code, min_cov):
+    return T.read_bedmethyl(key[0], T.parse_windows(region_text), mod_code, min_cov)
+
+
+@st.cache_data(show_spinner="Estimating genome-wide median depth (once)…")
+def load_median_depth(key):
+    return T.genome_median_depth(key[0])
+
+
+@st.cache_data(show_spinner="Parsing gene annotation (once)…")
+def load_genes(key):
+    g, e = T.read_genes(key[0])
+    return T.prepare_genes(g), e
+
+
+def type_group(t: str) -> str:
+    if t == "protein_coding" or t == "lncRNA":
+        return t
+    if t.startswith(("IG_", "TR_")):
+        return "IG/TR genes"
+    return "other"
+
+
+# ---------------------------------------------------------------------------
+# Main
+# ---------------------------------------------------------------------------
+st.title("gTrack-style viewer")
+st.caption("Copy-number segments with SV junctions drawn as arcs between breakpoints, "
+           "plus haplotype-resolved methylation. Built for wf-human-variation outputs.")
+
+try:
+    wins = T.parse_windows(region_text)
+except ValueError as e:
+    st.error(str(e))
+    st.stop()
+
+if back_clicked and ss["history"]:
+    navigate(ss["history"].pop(), back=True)
+if out_clicked:
+    navigate(T.zoom_windows(wins, 3.0))
+if reset_clicked:
+    navigate(DEFAULT_REGIONS)
+
+if not any(paths.values()):
+    st.info("Choose an output folder or upload files in the sidebar. "
+            "No data yet? Run `python make_test_data.py` to make a demo folder.")
+    st.stop()
+
+# --- load ---
+sv = load_sv(file_key(paths["sv"]), pass_only, min_support) if paths["sv"] else pd.DataFrame()
+if not sv.empty:
+    keep = sv["svtype"].isin(show_types)
+    intra = sv["chrom2"].astype(str).map(T.norm_chrom) == sv["chrom1"].map(T.norm_chrom)
+    short = intra & (sv["svlen"].fillna(np.inf) < min_len) & (sv["svtype"] != "INS")
+    sv = sv[keep & ~short]
+
+cn_raw = load_cn(file_key(paths["cnv"]), region_text) if paths["cnv"] else pd.DataFrame()
+
+depth = load_depth(file_key(paths["depth"]), region_text) if paths["depth"] else pd.DataFrame()
+cov_pts = pd.DataFrame()
+if not depth.empty:
+    dd = diploid_depth or load_median_depth(file_key(paths["depth"]))
+    if not np.isfinite(dd) or dd <= 0:              # e.g. no autosomes in the file
+        dd = float(depth["depth"].median())
+    depth = depth.assign(cn_est=ploidy * depth["depth"] / dd)
+    cov_pts = T.rebin(depth, wins, "cn_est", n_bins=n_bins)
+    cn_raw = T.refine_cn_from_depth(cn_raw, depth)    # caller gave no CN -> use coverage
+cn_segs = T.fill_baseline(cn_raw, wins, ploidy) if paths["cnv"] else pd.DataFrame()
+if not cn_segs.empty and (cn_segs["cn_source"] == "guess").any():
+    st.caption("⚠️ Some CNV calls have no copy-number value and no depth file to estimate it; "
+               "drawn as DEL=1 / DUP=3.")
+
+meth = {}
+for label, k in [("Aggregate", "meth"), ("HP1", "hp1"), ("HP2", "hp2")]:
+    if label in meth_tracks and paths[k]:
+        m = load_meth(file_key(paths[k]), region_text, mod_code, min_cov)
+        if not m.empty:
+            meth[label] = T.rebin(m, wins, "pct", n_bins=meth_bins, weight_col="valid_cov")
+
+# --- y range / scale for the CN panel ---
+TF = {"Linear": lambda v: np.asarray(v, dtype=float),
+      "Square root": lambda v: np.sqrt(np.maximum(np.asarray(v, dtype=float), 0)),
+      "Log2(CN+1)": lambda v: np.log2(np.maximum(np.asarray(v, dtype=float), 0) + 1)}[y_scale]
+
+
+def tf1(v):
+    return float(TF([v])[0])
+
+
+has_cn = not cn_segs.empty or not cov_pts.empty
+y_default = ploidy if has_cn else 0.0
+cn_vals = []
+if not cn_segs.empty:
+    cn_vals.append(cn_segs["cn"].to_numpy())
+if not cov_pts.empty:
+    cn_vals.append(np.percentile(cov_pts["cn_est"], 99.5, keepdims=True))
+cn_top = max([v.max() for v in cn_vals] + [ploidy + 1]) if cn_vals else 1.0
+# everything in the CN panel is drawn in transformed units; hovers show the real CN
+arc_t = arc_scale * (tf1(cn_top) / cn_top if y_scale != "Linear" else 1.0)
+ymax_cn = cn_cap if cn_cap > 0 else None
+ymax = tf1(ymax_cn) if ymax_cn else tf1(cn_top) + 2.2 * arc_t
+cn_plot = cn_segs.assign(cn=TF(cn_segs["cn"])) if not cn_segs.empty else None
+
+geo = T.junction_geometry(sv, wins, cn_plot, tf1(y_default), arc_t)
+
+n_junc = len(geo["arcs"]) + len(geo["stubs"])
+if n_junc > max_junctions:
+    ranked = sorted(geo["arcs"] + geo["stubs"], key=lambda j: -j["support"])[:max_junctions]
+    keep_ids = {id(j) for j in ranked}
+    geo["arcs"] = [j for j in geo["arcs"] if id(j) in keep_ids]
+    geo["stubs"] = [j for j in geo["stubs"] if id(j) in keep_ids]
+    st.caption(f"Showing the {max_junctions} best-supported of {n_junc} junctions in view "
+               "(raise the limit under Junctions, or zoom in).")
+
+genes_all, exons_all, glay = None, None, None
+if paths["genes"]:
+    try:
+        genes_all, exons_all = load_genes(file_key(paths["genes"]))
+    except Exception as e:                      # bad file shouldn't kill the whole view
+        st.warning(f"Couldn't read gene annotation: {e}")
+if genes_all is not None:
+    bps = []
+    if not sv.empty:
+        bps = [(r.chrom1, r.pos1) for r in sv.itertuples(index=False)]
+        bps += [(r.chrom2, r.pos2) for r in sv.itertuples(index=False) if isinstance(r.chrom2, str)]
+    highlight = {x.strip().upper() for x in highlight_txt.split(",") if x.strip()}
+    # type filter, but breakpoint-hit and highlighted genes are always shown (e.g. PVT1 is lncRNA)
+    in_view = genes_all[T.overlaps_any(genes_all, wins)]
+    keep = (in_view["type"].map(type_group).isin(gene_types)
+            | in_view["name"].str.upper().isin(highlight)
+            | T.breakpoint_hits(in_view, bps))
+    gsel = in_view[keep]
+    glay = T.gene_layout(gsel, exons_all, wins, bps, highlight,
+                         label_limit=label_limit, max_rows=max_gene_rows)
+    if glay["n_genes"] == 0:
+        glay = None
+
+# ---------------------------------------------------------------------------
+# Figure
+# ---------------------------------------------------------------------------
+panels = ["cn"] + (["genes"] if glay else []) + (["meth"] if meth else [])
+ROW = {p: i + 1 for i, p in enumerate(panels)}
+gene_h = 0.07 + 0.045 * (glay["n_rows"] if glay else 0)
+heights = {"cn": 0.6, "genes": gene_h, "meth": 0.28}
+n_rows = len(panels)
+fig = make_subplots(rows=n_rows, cols=1, shared_xaxes=True, vertical_spacing=0.035,
+                    row_heights=[heights[p] for p in panels])
+
+# click targets: trace index -> one region string (or None) per point
+targets = {}
+
+
+def add(trace, row, tg=None):
+    if tg is not None:
+        targets[len(fig.data)] = tg
+    fig.add_trace(trace, row=row, col=1)
+
+
+def around(chrom, pos, pad=None):
+    pad = zoom_pad if pad is None else pad
+    return f"{chrom}:{max(0, int(pos - pad)):,}-{int(pos + pad):,}"
+
+# 1a. coverage-derived CN estimate (grey dots, like gTrack's binned coverage)
+if not cov_pts.empty:
+    add(go.Scattergl(
+        x=cov_pts["x"], y=np.minimum(TF(cov_pts["cn_est"]), ymax), mode="markers",
+        marker=dict(size=3, color="rgba(120,120,120,0.45)"), name="Coverage (est. CN)",
+        customdata=cov_pts[["chrom", "pos", "cn_est"]].values.tolist(),
+        hovertemplate="%{customdata[0]}:%{customdata[1]:,.0f}<br>est. CN %{customdata[2]:.2f}<extra></extra>",
+    ), 1, [None if pd.isna(p) else around(c, p) for c, p in zip(cov_pts["chrom"], cov_pts["pos"])])
+
+# 1b. CN segments (horizontal bars at integer CN)
+if not cn_segs.empty:
+    for called, color, width, name in [(False, "#9aa5b1", 3, "Baseline"), (True, "#0b3d91", 6, "CN segment")]:
+        s = cn_segs[cn_segs["called"] == called]
+        if s.empty:
+            continue
+        xs, ys, cd, tg = [], [], [], []
+        for r in s.itertuples(index=False):
+            pad = max(zoom_pad, 0.2 * (r.end - r.start))
+            reg = f"{r.chrom}:{max(0, int(r.start - pad)):,}-{int(r.end + pad):,}"
+            tg += [reg, reg, None]
+            x0, x1 = T.to_global(wins, r.chrom, [r.start, r.end])
+            xs += [x0, x1, None]
+            ys += [tf1(r.cn), tf1(r.cn), None]
+            cd += [[r.chrom, r.start, r.end, r.cn, r.cn_source]] * 2 + [[None] * 5]
+        add(go.Scatter(
+            x=xs, y=ys, mode="lines", line=dict(color=color, width=width), name=name,
+            customdata=cd, hovertemplate="%{customdata[0]}:%{customdata[1]:,}-%{customdata[2]:,}"
+                                         "<br>CN %{customdata[3]} (%{customdata[4]})<extra></extra>",
+        ), 1, tg)
+
+# 1c. junction arcs, one trace per SV type (None-separated for speed)
+for svtype in SV_COLORS:
+    arcs = [a for a in geo["arcs"] if a["svtype"] == svtype]
+    if not arcs:
+        continue
+    xs, ys = [], []
+    for a in arcs:
+        xs += list(a["xs"]) + [None]
+        ys += list(a["ys"]) + [None]
+    fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", hoverinfo="skip", legendgroup=svtype,
+                             line=dict(color=SV_COLORS[svtype], width=2), name=svtype), row=1, col=1)
+    # hover handles at the top of each arc
+    add(go.Scatter(
+        x=[a["xm"] for a in arcs], y=[a["ym"] for a in arcs], mode="markers", showlegend=False,
+        legendgroup=svtype, marker=dict(size=7, color=SV_COLORS[svtype], line=dict(color="white", width=1)),
+        customdata=[[a["id"], a["a"], a["b"], a["support"],
+                     "" if pd.isna(a["svlen"]) else f"{int(a['svlen']):,} bp"] for a in arcs],
+        hovertemplate=f"<b>{svtype}</b> %{{customdata[0]}}<br>%{{customdata[1]}} ↔ %{{customdata[2]}}"
+                      "<br>support %{customdata[3]}  %{customdata[4]}<br><i>click to zoom</i><extra></extra>",
+    ), 1, [T.junction_region(a["c1"], a["p1"], a["c2"], a["p2"], zoom_pad) for a in arcs])
+
+# 1d. junctions whose partner is outside every window: stub + label
+if geo["stubs"]:
+    xs, ys = [], []
+    for s in geo["stubs"]:
+        xs += [s["x"], s["x"], None]
+        ys += [s["y0"], s["y1"], None]
+    fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", hoverinfo="skip", showlegend=False,
+                             line=dict(color="#555", width=1.5, dash="dot")), row=1, col=1)
+    add(go.Scatter(
+        x=[s["x"] for s in geo["stubs"]], y=[s["y1"] for s in geo["stubs"]], mode="markers+text",
+        marker=dict(symbol="triangle-up", size=9, color=[SV_COLORS.get(s["svtype"], "#777") for s in geo["stubs"]]),
+        text=["→ " + s["partner"].split(" ")[0] for s in geo["stubs"]], textposition="middle right",
+        textfont=dict(size=10, color="#444"), showlegend=False,
+        customdata=[[s["svtype"], s["id"], s["a"], s["b"], s["support"]] for s in geo["stubs"]],
+        hovertemplate="<b>%{customdata[0]}</b> %{customdata[1]}<br>%{customdata[2]} ↔ %{customdata[3]}"
+                      "<br>support %{customdata[4]} (partner outside view)"
+                      "<br><i>click to show both ends</i><extra></extra>",
+    ), 1, [T.junction_region(s["c1"], s["p1"], s["c2"], s["p2"], zoom_pad) for s in geo["stubs"]])
+
+# 1e. insertions: small ticks on the CN line
+if geo["ins"] and "INS" in show_types:
+    add(go.Scatter(
+        x=[i["x"] for i in geo["ins"]], y=[i["y"] for i in geo["ins"]], mode="markers",
+        marker=dict(symbol="triangle-down", size=9, color=SV_COLORS["INS"]), name="INS (point)",
+        customdata=[[i["id"], f"{i['chrom']}:{int(i['pos']):,}",
+                     "" if pd.isna(i["svlen"]) else int(i["svlen"]), i["support"]] for i in geo["ins"]],
+        hovertemplate="<b>INS</b> %{customdata[0]}<br>%{customdata[1]}<br>%{customdata[2]} bp, "
+                      "support %{customdata[3]}<extra></extra>",
+    ), 1, [around(i["chrom"], i["pos"]) for i in geo["ins"]])
+
+# 2. methylation, binned weighted mean of percent modified
+for label, df in meth.items():
+    add(go.Scattergl(
+        x=df["x"], y=df["pct"], mode="lines+markers", name=f"{label} %{'5mC' if mod_code == 'm' else '5hmC'}",
+        line=dict(color=HP_COLORS[label], width=1.2), marker=dict(size=3),
+        customdata=df[["chrom", "pos", "n"]].values.tolist(),
+        hovertemplate=f"{label}: %{{y:.1f}}%<br>%{{customdata[0]}}:%{{customdata[1]:,.0f}}"
+                      "<br>%{customdata[2]} CpGs<extra></extra>",
+    ), ROW["meth"], [None if pd.isna(p) else around(c, p) for c, p in zip(df["chrom"], df["pos"])])
+
+# genes: intron line, thick exons, labels (red = gene contains a breakpoint)
+if glay:
+    gr = ROW["genes"]
+    for grp, col in [("normal", "#5b6770"), ("hit", "#d62728")]:
+        xs, ys = glay["intron"][grp]
+        if xs:
+            fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=col, width=1),
+                                     hoverinfo="skip", showlegend=False), row=gr, col=1)
+        xs, ys = glay["exon"][grp]
+        if xs:
+            fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=col, width=9),
+                                     hoverinfo="skip", showlegend=False), row=gr, col=1)
+    labs = glay["labels"]
+    if labs:
+        add(go.Scatter(
+            x=[l["x"] for l in labs], y=[l["y"] for l in labs], mode="markers+text",
+            marker=dict(size=10, opacity=0),
+            text=[f"<b>{l['text']}</b>" if l["hit"] else l["text"] for l in labs],
+            textposition="middle right", showlegend=False,
+            textfont=dict(size=10, color=["#d62728" if l["bp"] else "#0b3d91" if l["hit"] else "#333"
+                                          for l in labs]),
+            customdata=[[l["name"], l["type"], l["loc"], "yes" if l["bp"] else "no"] for l in labs],
+            hovertemplate="<b>%{customdata[0]}</b> (%{customdata[1]})<br>%{customdata[2]}"
+                          "<br>breakpoint inside: %{customdata[3]}<br><i>click to zoom</i><extra></extra>",
+        ), gr, [l["zoom"] for l in labs])
+
+# breakpoint guide lines through the lower panels (SV-linked gene / methylation changes)
+if len(panels) > 1:
+    bps = []
+    for a in geo["arcs"]:
+        bps += [a["xs"][0], a["xs"][-1]]
+    bps += [s["x"] for s in geo["stubs"]]
+    for x in sorted(set(np.round(bps)))[:300]:
+        for p in panels[1:]:
+            fig.add_vline(x=x, line=dict(color="rgba(0,0,0,0.18)", width=1, dash="dot"), row=ROW[p], col=1)
+
+# window gaps + labels
+x_end = wins[-1].offset + wins[-1].width
+for w0, w1 in zip(wins[:-1], wins[1:]):
+    fig.add_vrect(x0=w0.offset + w0.width, x1=w1.offset, fillcolor="rgba(0,0,0,0.06)",
+                  line_width=0, row="all", col=1)
+for w in wins:
+    fig.add_annotation(x=w.offset + w.width / 2, y=1.0, xref="x", yref="paper", yanchor="bottom",
+                       text=f"<b>{w.label()}</b>", showarrow=False, font=dict(size=12))
+
+tickvals, ticktext = T.axis_ticks(wins)
+fig.update_xaxes(tickvals=tickvals, ticktext=ticktext, range=[0, x_end], showgrid=False)
+fig.update_xaxes(title_text="Position (Mb)", row=n_rows, col=1)
+fig.update_yaxes(title_text="Copy number" if has_cn else "Junctions", range=[0, ymax],
+                 showticklabels=has_cn, gridcolor="rgba(0,0,0,0.07)", row=1, col=1)
+if y_scale != "Linear" and has_cn:
+    ticks = [v for v in [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256] if tf1(v) <= ymax]
+    fig.update_yaxes(tickvals=[tf1(v) for v in ticks], ticktext=[str(v) for v in ticks], row=1, col=1)
+if meth:
+    fig.update_yaxes(title_text="% methylated", range=[0, 100], row=ROW["meth"], col=1)
+if glay:
+    fig.update_yaxes(title_text="Genes", range=[-glay["n_rows"] + 0.5, 0.85], showticklabels=False,
+                     showgrid=False, zeroline=False, row=ROW["genes"], col=1)
+fig.update_layout(height=520 + (230 if meth else 0) + (int(60 + 34 * glay["n_rows"]) if glay else 0), margin=dict(l=60, r=20, t=50, b=50),
+                  plot_bgcolor="white", hovermode="closest",
+                  legend=dict(orientation="h", yanchor="bottom", y=1.04, x=0))
+
+# Jump-to box: works on any Streamlit version
+jump_opts = {}
+for a in geo["arcs"] + geo["stubs"]:
+    jump_opts[f"{a['svtype']} {a['id']}  {a['a']} ↔ {a['b']}"] = \
+        T.junction_region(a["c1"], a["p1"], a["c2"], a["p2"], zoom_pad)
+if glay:
+    for l in glay["labels"]:
+        if l["hit"]:
+            jump_opts[f"gene {l['name']}  {l['loc']}"] = l["zoom"]
+if jump_opts:
+    choice = st.selectbox("Zoom to a junction or flagged gene", list(jump_opts), index=None,
+                          placeholder="Pick one, or click it in the plot…", key=f"jump_{ss['nav']}")
+    if choice:
+        navigate(jump_opts[choice])
+
+PLOT_CONFIG = {"displaylogo": False,
+               "toImageButtonOptions": {"format": "svg", "filename": "gtrack_view", "scale": 1}}
+event = None
+chart_key = f"main_{ss['nav']}"
+for kw in ({"width": "stretch"}, {"use_container_width": True}):
+    try:
+        event = st.plotly_chart(fig, on_select="rerun", selection_mode="points", key=chart_key,
+                                config=PLOT_CONFIG, **kw)
+        break
+    except TypeError:
+        continue
+else:                       # Streamlit < 1.35: no click events, the jump box still works
+    st.plotly_chart(fig, use_container_width=True, config=PLOT_CONFIG)
+st.download_button("Download this view as interactive HTML", fig.to_html(include_plotlyjs=True),
+                   "gtrack_view.html", mime="text/html",
+                   help="Self-contained page with hover and zoom, for sharing. The camera icon "
+                        "in the plot toolbar saves an SVG for figures.")
+
+try:
+    points = event["selection"]["points"] if event else []
+except (KeyError, TypeError):
+    points = []
+for p in points:
+    tg = targets.get(p.get("curve_number"))
+    idx = p.get("point_index", p.get("point_number"))
+    if tg is not None and idx is not None and idx < len(tg) and tg[idx]:
+        navigate(tg[idx])
+
+# ---------------------------------------------------------------------------
+# Tables
+# ---------------------------------------------------------------------------
+c1, c2, c3 = st.columns(3)
+c1.metric("Junctions in view", len(geo["arcs"]) + len(geo["stubs"]))
+c2.metric("…with partner outside view", len(geo["stubs"]))
+c3.metric("Called CN segments", int(cn_segs["called"].sum()) if not cn_segs.empty else 0)
+
+tab1, tab2, tab3 = st.tabs(["Junctions", "CN segments", "Files"])
+with tab1:
+    rows = [dict(type=a["svtype"], id=a["id"], end_a=a["a"], end_b=a["b"], support=a["support"],
+                 svlen=a["svlen"], partner_in_view=True) for a in geo["arcs"]]
+    rows += [dict(type=s["svtype"], id=s["id"], end_a=s["a"], end_b=s["b"], support=s["support"],
+                  svlen=s["svlen"], partner_in_view=False) for s in geo["stubs"]]
+    jt = pd.DataFrame(rows)
+    if genes_all is not None and not jt.empty:
+        def _g(end):
+            c, p = end.split(" ")[0].rsplit(":", 1)
+            return T.genes_at(genes_all, c, float(p.replace(",", "")))
+        jt.insert(3, "genes_a", jt["end_a"].map(_g))
+        jt.insert(5, "genes_b", jt["end_b"].map(_g))
+    st.dataframe(jt, hide_index=True)
+    if not jt.empty:
+        st.download_button("Download junctions (TSV)", jt.to_csv(sep="\t", index=False), "junctions.tsv")
+    st.caption("(L)/(R): the flank kept at each breakend; arcs attach to the CN of that flank.")
+with tab2:
+    st.dataframe(cn_segs, hide_index=True)
+with tab3:
+    st.json({k: v for k, v in paths.items()})

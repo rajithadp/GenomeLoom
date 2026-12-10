@@ -1,0 +1,129 @@
+"""Parser / geometry tests. Run: pytest -q  (generates test data into a temp dir)."""
+import subprocess
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+import tracks as T  # noqa: E402
+
+
+@pytest.fixture(scope="session")
+def data(tmp_path_factory):
+    d = tmp_path_factory.mktemp("data")
+    subprocess.run([sys.executable, str(ROOT / "make_test_data.py"), str(d), "S"], check=True,
+                   capture_output=True)
+    return d
+
+
+@pytest.fixture
+def wins():
+    return T.parse_windows("chr8:122e6-134e6\n14:104.5e6-106.5e6")
+
+
+def test_windows_layout():
+    w = T.parse_windows("chr1:1,000-2,000, chr2:5e3-6e3")
+    assert [x.start for x in w] == [1000, 5000]
+    assert w[1].offset > w[0].offset + w[0].width          # gap between windows
+    with pytest.raises(ValueError):
+        T.parse_windows("chr1:2000-1000")
+
+
+def test_chrom_normalisation(wins):
+    assert T.norm_chrom("chr14") == T.norm_chrom("14")
+    assert not np.isnan(T.to_global(wins, "chr14", [105e6])[0])
+    assert np.isnan(T.to_global(wins, "chr8", [200e6])[0])
+
+
+@pytest.mark.parametrize("alt,expected", [
+    ("N[chr2:100[", ("chr2", 100, "L", "R")),
+    ("N]chr2:100]", ("chr2", 100, "L", "L")),
+    ("]chr2:100]N", ("chr2", 100, "R", "L")),
+    ("[chr2:100[N", ("chr2", 100, "R", "R")),
+])
+def test_bnd_orientation(alt, expected):
+    assert T.bnd_orientation(alt) == expected
+
+
+def test_sv_vcf(data):
+    sv = T.parse_sv_vcf(str(data / "S.wf_sv.vcf.gz"))
+    assert "GT" not in set(sv["filter"])                     # non-PASS dropped
+    dup = sv[sv.svtype == "DUP"].iloc[0]
+    assert (dup.side1, dup.side2) == ("R", "L")
+    assert len(sv[sv.svtype == "INV"]) == 2                  # INV -> two junctions
+    bnd = sv[sv.id == "Sniffles2.BND.1"].iloc[0]
+    assert (bnd.chrom2, bnd.pos2) == ("chr14", 105_600_000)
+
+
+def test_cn_segments_and_baseline(data, wins):
+    seg = T.read_cn_segments(str(data / "S.wf_cnv.vcf.gz"), wins)
+    assert sorted(seg.cn) == [1, 3, 8]                       # last record: DUP fallback -> 3
+    full = T.fill_baseline(seg, wins, 2)
+    for w in wins:                                           # profile covers each window exactly
+        s = full[full.chrom == w.chrom]
+        assert s.start.min() == w.start and s.end.max() == w.end
+        assert (s.start.iloc[1:].values == s.end.iloc[:-1].values).all()
+
+
+def test_bedmethyl_uses_percent_column(data, wins):
+    m = T.read_bedmethyl(str(data / "S.wf_mods.1.bedmethyl.gz"), wins)
+    assert set(m["mod"]) == {"m"}                            # 5hmC rows filtered
+    island = m[(m.chrom == "chr8") & m.start.between(127_726_000, 127_744_000)]
+    assert island.pct.mean() < 20 and m.pct.mean() > 70
+
+
+def test_region_overlap_keeps_edge_features(data):
+    w = T.parse_windows("chr8:124,300,000-124,400,000")      # inside the 124.0-124.6 Mb deletion
+    seg = T.read_cn_segments(str(data / "S.wf_cnv.vcf.gz"), w)
+    assert len(seg) == 1 and seg.cn.iloc[0] == 1
+
+
+def test_median_depth(data):
+    assert 28 <= T.genome_median_depth(str(data / "S.regions.bed.gz")) <= 32
+
+
+def test_junction_geometry_attaches_to_cn(data, wins):
+    sv = T.parse_sv_vcf(str(data / "S.wf_sv.vcf.gz"))
+    cn = T.fill_baseline(T.read_cn_segments(str(data / "S.wf_cnv.vcf.gz"), wins), wins, 2)
+    g = T.junction_geometry(sv, wins, cn, 2, 2.5)
+    dup = next(a for a in g["arcs"] if a["svtype"] == "DUP")
+    assert dup["ys"][0] == 8 and dup["ys"][-1] == 8          # DUP sits on the gained segment
+    dele = next(a for a in g["arcs"] if a["svtype"] == "DEL")
+    assert dele["ys"][0] == 2                                # DEL attaches to flanks, over the loss
+    assert any("chr3" in s["partner"] for s in g["stubs"])
+
+
+def test_genes_canonical_and_hits(data, wins):
+    g, e = T.read_genes(str(data / "genes.gtf.gz"))
+    g = T.prepare_genes(g)
+    myc = g[g.name == "MYC"].iloc[0]
+    assert myc.start == 127_735_433                          # canonical, not the longer decoy
+    assert T.genes_at(g, "chr8", 127_900_000) == "PVT1"
+    hits = T.breakpoint_hits(g, [("chr8", 127_900_000)])
+    assert set(g[hits].name) == {"PVT1"}
+
+
+def test_junction_region():
+    assert T.junction_region("chr8", 100_000, "chr8", 200_000, 1000) == "chr8:99,000-201,000"
+    assert "\n" in T.junction_region("chr8", 1, "chr14", 5, 10)
+
+
+def test_axis_ticks_unique(wins):
+    _, text = T.axis_ticks(T.parse_windows("chr14:105,550,000-105,950,000"))
+    assert len(text) == len(set(text))
+
+
+def test_cn_refined_from_depth(data, wins):
+    seg = T.read_cn_segments(str(data / "S.wf_cnv.vcf.gz"), wins)
+    # pretend the caller gave no CN for the amplicon either
+    seg.loc[seg.cn == 8, ["cn", "cn_source"]] = [3.0, "guess"]
+    depth = T.read_depth(str(data / "S.regions.bed.gz"), wins)
+    depth["cn_est"] = 2 * depth["depth"] / T.genome_median_depth(str(data / "S.regions.bed.gz"))
+    ref = T.refine_cn_from_depth(seg, depth)
+    amp = ref[ref.start == 127_500_000].iloc[0]
+    assert (amp.cn, amp.cn_source) == (8.0, "depth")
+    chr14 = ref[ref.chrom == "chr14"].iloc[0]                # the record written without CN
+    assert (chr14.cn, chr14.cn_source) == (3.0, "depth")

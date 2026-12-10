@@ -1,0 +1,11 @@
+__pycache__/
+*.pyc
+.cache/
+.ipynb_checkpoints/
+.streamlit/secrets.toml
+# real data stays out of the repo; regenerate the demo with make_test_data.py
+*.cram
+*.bam
+*.crai
+*.bai
+test_data/

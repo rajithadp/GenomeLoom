@@ -1,0 +1,60 @@
+# GenomeLoom viewer for wf-human-variation
+
+Shows copy number as segments on a y-axis, with SV junctions drawn as arcs
+between breakpoints (gTrack/JaBbA style). Haplotype-resolved methylation sits
+underneath, with breakpoint guide lines running through it.
+
+![overview](docs/overview.png)
+
+```
+conda env create -f environment.yml && conda activate gtrack   # or: pip install -r requirements.txt
+python make_test_data.py test_data SAMPLE      # fake outputs: amplicon, deletion, translocation, HP1-only hypomethylation
+streamlit run app.py
+```
+
+## Inputs (wf-human-variation names)
+| Track | File |
+|---|---|
+| Junction arcs | `{alias}.wf_sv.vcf.gz` (Sniffles2; BND partners parsed from ALT) |
+| CN segments | `{alias}.wf_cnv.vcf.gz` (Spectre) **or** any BED `chrom start end cn` (QDNAseq, your own caller) |
+| Coverage dots | `{alias}.regions.bed.gz` (mosdepth), converted to estimated CN |
+| Methylation | `{alias}.wf_mods.bedmethyl.gz`, `.1.` / `.2.` for HP1/HP2 (`--phased`) |
+| Genes | GTF (GENCODE "basic" recommended) or BED12; any `*.gtf*` in the folder is picked up |
+
+Gene track: one transcript per gene (Ensembl_canonical > MANE_Select > longest), packed into rows.
+Genes containing a breakpoint are drawn in **red**, always labelled, and shown even when their type
+is filtered out (e.g. PVT1 is lncRNA). The junction table lists genes at each breakend.
+`test_data/genes.gtf.gz` is synthetic with approximate coordinates, so use it for testing only.
+
+Use **Output folder** mode for real data. Files are streamed in chunks and only
+rows inside your windows are kept, so a whole-genome bedMethyl doesn't need to
+fit in RAM. Even faster: bgzip + `tabix -p bed` the bedMethyl and `pip install pysam`.
+
+## Navigating
+- **Click** a junction (arc dot or stub), gene label, CN segment, coverage or methylation point to zoom there.
+  A junction opens both breakends (one window if they're within 3 Mb, otherwise two side by side).
+  Clicking needs Streamlit >= 1.35. The "Zoom to" box above the plot works on any version.
+- **Back / Zoom out (3x) / Reset** sit under the region box. Padding for click-zooms is set in the sidebar.
+- **Y scale:** Linear, Square root or Log2(CN+1). The non-linear scales keep CN 1-3 readable next to an amplicon.
+- Coverage dots are scaled by the genome-wide median depth (autosomes, computed once), not the view median.
+  Set the depth by hand for aneuploid tumours.
+
+## Reading the plot
+- Arcs attach to the CN of the flank each breakend keeps. A DEL arc jumps *over*
+  the lost segment, a DUP arc sits *on* the gained segment, and a BND joins two windows.
+- Junctions whose partner is outside every window show as a dotted stub labelled `→ chrX:pos`.
+  Add that region as another window to see the arc.
+- Several regions (one per line) are laid side by side on one axis, like gTrack's multi-window view.
+
+## Getting real outputs without a big machine
+wf-human-variation needs at least 16 CPUs / 32 GB RAM. Options:
+1. **Public data:** EPI2ME's demo set (HG002 + mods, small) and the ONT Open Data
+   datasets on AWS (`aws s3 ls --no-sign-request s3://ont-open-data/`).
+2. **Run it on an HPC/cluster:** `-profile singularity`, then copy back only the small
+   outputs (VCFs, regions.bed.gz, bedmethyl.gz). That's a few hundred MB, not the CRAM.
+3. **Run a subset:** `--bed` restricts SNP/SV calling to target regions. Extracting one
+   chromosome from a BAM first (`samtools view -b in.bam chr8`) makes a laptop run much lighter.
+
+## Tests
+`pytest -q` regenerates the synthetic data in a temp folder and checks the parsers, breakend
+orientation, CN attachment of arcs, methylation column handling and gene selection.
