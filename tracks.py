@@ -244,17 +244,37 @@ def parse_vcf_text(path: str) -> tuple[pd.DataFrame, list[str]]:
             if len(f) < 8:
                 continue
             info = _parse_info(f[7])
-            fmt = {}
-            if len(f) >= 10:
-                fmt = dict(zip(f[8].split(":"), f[9].split(":")))
+            keys = f[8].split(":") if len(f) >= 10 else []
+            per_sample = [dict(zip(keys, v.split(":"))) for v in f[9:]]
+            fmt = per_sample[0] if per_sample else {}
             rows.append(dict(CHROM=f[0], POS=int(f[1]), ID=f[2], REF=f[3], ALT=f[4],
-                             QUAL=f[5], FILTER=f[6], INFO=info, FMT=fmt))
+                             QUAL=f[5], FILTER=f[6], INFO=info, FMT=fmt, SAMPLES=per_sample))
     return pd.DataFrame(rows), samples
+
+
+def _support(info: dict, samples: list[dict]) -> float:
+    """
+    Supporting reads: INFO SUPPORT (Sniffles2) / RE (Sniffles1), otherwise the largest
+    FORMAT DV across samples (Severus somatic VCFs carry tumour and normal columns).
+    NaN when the file has no read support at all (e.g. a truth set).
+    """
+    for k in ("SUPPORT", "RE"):
+        try:
+            return float(info[k])
+        except (KeyError, TypeError, ValueError):
+            pass
+    dv = []
+    for smp in samples:
+        try:
+            dv.append(float(smp.get("DV", "")))
+        except ValueError:
+            pass
+    return max(dv) if dv else np.nan
 
 
 def parse_sv_vcf(path: str, pass_only: bool = True, min_support: int = 0) -> pd.DataFrame:
     """
-    Sniffles2 SV VCF -> junction table.
+    Sniffles2 (wf-human-variation) or Severus (wf-somatic-variation) SV VCF -> junction table.
     Each row: chrom1,pos1,side1, chrom2,pos2,side2, svtype, svlen, support, id
     (side = which flank the junction keeps; drives where arcs attach on CN segments)
     Insertions are kept with chrom2 = None (drawn as ticks, not arcs).
@@ -268,8 +288,8 @@ def parse_sv_vcf(path: str, pass_only: bool = True, min_support: int = 0) -> pd.
         info = r.INFO
         if pass_only and r.FILTER not in ("PASS", "."):
             continue
-        support = int(info.get("SUPPORT", info.get("RE", 0)) or 0)
-        if support < min_support:
+        support = _support(info, r.SAMPLES)
+        if not np.isnan(support) and support < min_support:   # unknown support (truth sets) is kept
             continue
         svtype = str(info.get("SVTYPE", "UNK")).upper()
         svlen = info.get("SVLEN", "")
@@ -432,6 +452,21 @@ def genome_median_depth(path: str, chunksize: int = 2_000_000) -> float:
         return float("nan")
     c = np.cumsum(hist)
     return float(edges[np.searchsorted(c, c[-1] / 2)])
+
+
+def tumour_normal_cn(tumour: pd.DataFrame, normal: pd.DataFrame, med_t: float, med_n: float,
+                     ploidy: float) -> pd.DataFrame:
+    """
+    CN estimate from the tumour/normal depth ratio of matching mosdepth bins. Dividing by the
+    normal cancels GC, mappability and bin-specific coverage biases that a tumour-only
+    estimate keeps.
+    """
+    m = tumour.merge(normal[["chrom", "start", "end", "depth"]], on=["chrom", "start", "end"],
+                     suffixes=("", "_normal"))
+    ok = m["depth_normal"] > 0
+    m = m[ok].copy()
+    m["cn_est"] = ploidy * (m["depth"] / med_t) / (m["depth_normal"] / med_n)
+    return m
 
 
 def rebin(df: pd.DataFrame, wins: list[Window], value_col: str, n_bins: int = 600,

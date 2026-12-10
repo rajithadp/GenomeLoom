@@ -39,6 +39,15 @@ fit in RAM. Even faster: bgzip + `tabix -p bed` the bedMethyl and `pip install p
 - Coverage dots are scaled by the genome-wide median depth (autosomes, computed once), not the view median.
   Set the depth by hand for aneuploid tumours.
 
+## Somatic (tumour/normal) data
+Outputs of **wf-somatic-variation** are recognised too: the Severus SV VCF
+(`{alias}.wf-somatic-sv.vcf.gz`, read support taken from FORMAT `DV`), tumour and normal
+mosdepth regions, and tumour/normal bedMethyl (shown as two methylation tracks).
+With a matched normal, CN is estimated from the **tumour/normal depth ratio**, which removes
+coverage biases shared by both samples. A truth set or second caller can be overlaid as grey
+dashed arcs ("Comparison SV VCF").
+`python make_test_data.py somatic_data DEMO --somatic` writes a synthetic somatic folder.
+
 ## Reading the plot
 - Arcs attach to the CN of the flank each breakend keeps. A DEL arc jumps *over*
   the lost segment, a DUP arc sits *on* the gained segment, and a BND joins two windows.

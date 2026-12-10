@@ -127,3 +127,40 @@ def test_cn_refined_from_depth(data, wins):
     assert (amp.cn, amp.cn_source) == (8.0, "depth")
     chr14 = ref[ref.chrom == "chr14"].iloc[0]                # the record written without CN
     assert (chr14.cn, chr14.cn_source) == (3.0, "depth")
+
+
+@pytest.fixture(scope="session")
+def somatic(tmp_path_factory):
+    d = tmp_path_factory.mktemp("somatic")
+    subprocess.run([sys.executable, str(ROOT / "make_test_data.py"), str(d), "C", "--somatic"],
+                   check=True, capture_output=True)
+    return d
+
+
+def test_severus_support_from_format_dv(somatic):
+    sv = T.parse_sv_vcf(str(somatic / "C.wf-somatic-sv.vcf.gz"), min_support=5)
+    dup = sv[sv.svtype == "DUP"].iloc[0]
+    assert dup.support == 61                                 # max DV over tumour/normal columns
+    assert len(sv) > 5
+
+
+def test_truth_set_without_support_is_kept(tmp_path):
+    p = tmp_path / "truth.vcf"
+    p.write_text("##fileformat=VCFv4.2\n#CHROM\tPOS\tID\tREF\tALT\tQUAL\tFILTER\tINFO\n"
+                 "chr8\t100\tt1\tN\t<DEL>\t.\t.\tSVTYPE=DEL;END=5000\n")
+    sv = T.parse_sv_vcf(str(p), pass_only=False, min_support=5)
+    assert len(sv) == 1 and np.isnan(sv.support.iloc[0])
+
+
+def test_tumour_normal_ratio_removes_shared_bias(somatic):
+    w = T.parse_windows("chr8:122.2e6-123.9e6")              # CN 2 stretch with bin bias
+    t = T.read_depth(str(somatic / "C_tumor.regions.bed.gz"), w)
+    n = T.read_depth(str(somatic / "C_normal.regions.bed.gz"), w)
+    mt = T.genome_median_depth(str(somatic / "C_tumor.regions.bed.gz"))
+    mn = T.genome_median_depth(str(somatic / "C_normal.regions.bed.gz"))
+    t["cn_est"] = 2 * t.depth / mt
+    r = T.tumour_normal_cn(t, n, mt, mn, 2)
+    b_only = T.rebin(t, w, "cn_est", 60).cn_est.std()
+    b_ratio = T.rebin(r, w, "cn_est", 60).cn_est.std()
+    assert b_ratio < 0.7 * b_only
+    assert abs(r.cn_est.median() - 2) < 0.15

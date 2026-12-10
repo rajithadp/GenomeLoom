@@ -9,7 +9,9 @@ Planted events (hg38-like coordinates):
   * chr8 ~127.73 Mb        promoter CpG island, hypomethylated only on haplotype 1
   * an inversion, some insertions and a few low-support / non-PASS calls
 
-Usage:  python make_test_data.py [outdir] [alias]
+Usage:  python make_test_data.py [outdir] [alias] [--somatic]
+        --somatic also writes wf-somatic-variation style files (Severus SV VCF with tumour and
+        normal columns, tumour/normal mosdepth and bedMethyl) under the same alias.
 """
 import gzip
 import os
@@ -18,8 +20,10 @@ import sys
 import numpy as np
 
 rng = np.random.default_rng(7)
-OUT = sys.argv[1] if len(sys.argv) > 1 else "test_data"
-ALIAS = sys.argv[2] if len(sys.argv) > 2 else "SAMPLE"
+ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
+SOMATIC = "--somatic" in sys.argv
+OUT = ARGS[0] if len(ARGS) > 0 else "test_data"
+ALIAS = ARGS[1] if len(ARGS) > 1 else "SAMPLE"
 os.makedirs(OUT, exist_ok=True)
 
 REGIONS = {"chr8": (118_000_000, 136_000_000), "chr14": (100_000_000, 108_000_000)}
@@ -38,6 +42,11 @@ def cn_of(chrom, pos):
     return 2
 
 
+def bias(pos):
+    """Smooth bin-specific coverage bias (think GC / mappability), shared by tumour and normal."""
+    return 1 + 0.22 * np.sin(pos / 1.7e5) + 0.1 * np.sin(pos / 2.3e4)
+
+
 def gz(name):
     return gzip.open(os.path.join(OUT, name), "wt")
 
@@ -46,7 +55,7 @@ def gz(name):
 with gz(f"{ALIAS}.regions.bed.gz") as fh:
     for chrom, (s, e) in REGIONS.items():
         for b in range(s, e, 1000):
-            lam = DEPTH_PER_COPY * cn_of(chrom, b + 500)
+            lam = DEPTH_PER_COPY * cn_of(chrom, b + 500) * bias(b)
             fh.write(f"{chrom}\t{b}\t{b+1000}\t{rng.normal(lam, np.sqrt(lam) * 1.3):.2f}\n")
 
 # --- Sniffles2-style SV VCF ------------------------------------------------
@@ -217,3 +226,28 @@ with gz("genes.gtf.gz") as fh:
             for a, b in ex:
                 fh.write(f"{c}\tTEST\texon\t{a}\t{b}\t.\t{strand}\t.\t{attr}\n")
 print("  genes.gtf.gz (synthetic, approximate coordinates)")
+
+# --- wf-somatic-variation style outputs ------------------------------------
+if SOMATIC:
+    # Severus: no INFO SUPPORT; read support is FORMAT DV, one column per sample (tumour, normal)
+    with gz(f"{ALIAS}.wf-somatic-sv.vcf.gz") as fh:
+        fh.write(hdr.replace("Sniffles2_2.4", "Severus").rstrip("\n").rsplit("\t", 1)[0]
+                 + f"\t{ALIAS}_tumor\t{ALIAS}_normal\n")
+        for c, p, i, alt, flt, info, gt in svs:
+            sup = int(info.split("SUPPORT=")[1].split(";")[0])
+            info2 = ";".join(x for x in info.split(";") if not x.startswith("SUPPORT="))
+            fh.write(f"{c}\t{p}\t{i.replace('Sniffles2', 'severus')}\tN\t{alt}\t60\t{flt}\t{info2}\t"
+                     f"GT:GQ:VAF:DR:DV\t0/1:60:0.4:20:{sup}\t0/0:60:0:30:0\n")
+    with gz(f"{ALIAS}_tumor.regions.bed.gz") as fh, gz(f"{ALIAS}_normal.regions.bed.gz") as fn:
+        for chrom, (s, e) in REGIONS.items():
+            for b in range(s, e, 1000):
+                lam_t = DEPTH_PER_COPY * cn_of(chrom, b + 500) * bias(b)
+                lam_n = DEPTH_PER_COPY * 2 * bias(b)
+                fh.write(f"{chrom}\t{b}\t{b+1000}\t{rng.normal(lam_t, np.sqrt(lam_t)):.2f}\n")
+                fn.write(f"{chrom}\t{b}\t{b+1000}\t{rng.normal(lam_n, np.sqrt(lam_n)):.2f}\n")
+    import shutil
+    shutil.copy(os.path.join(OUT, f"{ALIAS}.wf_mods.1.bedmethyl.gz"),        # hypomethylated island
+                os.path.join(OUT, f"{ALIAS}.wf-somatic-mod.tumor.bedmethyl.gz"))
+    shutil.copy(os.path.join(OUT, f"{ALIAS}.wf_mods.2.bedmethyl.gz"),
+                os.path.join(OUT, f"{ALIAS}.wf-somatic-mod.normal.bedmethyl.gz"))
+    print("  + wf-somatic-variation style files")

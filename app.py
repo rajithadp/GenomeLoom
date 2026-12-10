@@ -10,6 +10,7 @@ upload individual files.
 import glob
 import hashlib
 import os
+import re
 
 import numpy as np
 import pandas as pd
@@ -23,18 +24,25 @@ st.set_page_config(page_title="GenomeLoom", page_icon="🧬", layout="wide")
 
 SV_COLORS = {"DEL": "#d62728", "DUP": "#1f77b4", "INV": "#ff7f0e",
              "BND": "#9467bd", "INS": "#2ca02c", "UNK": "#7f7f7f"}
-HP_COLORS = {"Aggregate": "#444444", "HP1": "#e377c2", "HP2": "#17becf"}
-CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "gnomeloom")
+HP_COLORS = {"Aggregate": "#444444", "HP1": "#e377c2", "HP2": "#17becf",
+             "Tumour": "#e6550d", "Normal": "#3182bd"}
+CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "genomeloom")
 
-# wf-human-variation file name patterns, relative to the output folder
+# Output names of wf-human-variation (germline) and wf-somatic-variation (tumour/normal),
+# relative to the output folder. First existing match wins.
 PATTERNS = {
-    "sv":   "{a}.wf_sv.vcf.gz",
-    "cnv":  "{a}.wf_cnv.vcf.gz",
-    "depth": "{a}.regions.bed.gz",
-    "meth": "{a}.wf_mods.bedmethyl.gz",
-    "hp1":  "{a}.wf_mods.1.bedmethyl.gz",
-    "hp2":  "{a}.wf_mods.2.bedmethyl.gz",
+    "sv":    ["{a}.wf_sv.vcf.gz", "{a}.wf-somatic-sv.vcf.gz"],
+    "cnv":   ["{a}.wf_cnv.vcf.gz"],
+    "depth": ["{a}.regions.bed.gz", "{a}_tumor.regions.bed.gz", "{a}/qc/coverage/{a}_tumor.regions.bed.gz"],
+    "depth_normal": ["{a}_normal.regions.bed.gz", "{a}/qc/coverage/{a}_normal.regions.bed.gz"],
+    "meth":  ["{a}.wf_mods.bedmethyl.gz"],
+    "hp1":   ["{a}.wf_mods.1.bedmethyl.gz"],
+    "hp2":   ["{a}.wf_mods.2.bedmethyl.gz"],
+    "tumour": ["{a}.wf-somatic-mod.tumor.bedmethyl.gz"],
+    "normal": ["{a}.wf-somatic-mod.normal.bedmethyl.gz"],
 }
+METH_TRACKS = [("Aggregate", "meth"), ("HP1", "hp1"), ("HP2", "hp2"), ("Tumour", "tumour"), ("Normal", "normal")]
+ALIAS_RE = re.compile(r"^(.+?)(?:\.wf_|\.wf-somatic|_tumor\.regions|\.regions\.bed)")
 
 
 # ---------------------------------------------------------------------------
@@ -88,19 +96,20 @@ with st.sidebar:
                     help="Folder mode has no size limit and streams large files.")
     paths = {k: None for k in PATTERNS}
     paths["genes"] = None
+    paths["truth"] = None
 
     if mode == "Output folder":
         folder = st.text_input("wf-human-variation output folder", value="test_data")
-        found = sorted({os.path.basename(p).split(".wf_")[0]
-                        for p in glob.glob(os.path.join(folder, "*.wf_*"))})
+        found = sorted({m.group(1) for p in os.listdir(folder)
+                        for m in [ALIAS_RE.match(p)] if m}) if os.path.isdir(folder) else []
         if found:
             alias = st.selectbox("Sample (alias)", found)
-            for k, pat in PATTERNS.items():
-                p = os.path.join(folder, pat.format(a=alias))
-                paths[k] = p if os.path.exists(p) else None
+            for k, pats in PATTERNS.items():
+                hits = [os.path.join(folder, p.format(a=alias)) for p in pats]
+                paths[k] = next((h for h in hits if os.path.exists(h)), None)
             st.caption("Found: " + (", ".join(k for k, v in paths.items() if v) or "nothing"))
         else:
-            st.warning("No `*.wf_*` files in that folder.")
+            st.warning("No wf-human-variation / wf-somatic-variation outputs in that folder.")
         alt_cn = st.text_input("Other CN segments (optional BED: chrom start end cn)", value="",
                                help="e.g. QDNAseq segments or your own caller. Overrides the CNV VCF.")
         if alt_cn.strip() and os.path.exists(alt_cn.strip()):
@@ -113,6 +122,13 @@ with st.sidebar:
         alt_depth = st.text_input("Other depth file (optional bedGraph)", value="")
         if alt_depth.strip() and os.path.exists(alt_depth.strip()):
             paths["depth"] = alt_depth.strip()
+        alt_norm = st.text_input("Matched-normal depth (optional, for tumour/normal ratio)", value="")
+        if alt_norm.strip() and os.path.exists(alt_norm.strip()):
+            paths["depth_normal"] = alt_norm.strip()
+        truth = st.text_input("Comparison SV VCF (optional, e.g. a truth set)", value="",
+                              help="Drawn as grey dashed arcs, to compare calls against.")
+        if truth.strip() and os.path.exists(truth.strip()):
+            paths["truth"] = truth.strip()
     else:
         paths["sv"] = save_upload(st.file_uploader("SV VCF (wf_sv.vcf.gz)", type=["vcf", "gz"]))
         paths["cnv"] = save_upload(st.file_uploader("CN: wf_cnv.vcf.gz or BED (chrom start end cn)",
@@ -123,6 +139,11 @@ with st.sidebar:
         paths["hp1"] = save_upload(st.file_uploader("bedMethyl HP1 (optional)", type=["bed", "gz", "bedmethyl"]))
         paths["hp2"] = save_upload(st.file_uploader("bedMethyl HP2 (optional)", type=["bed", "gz", "bedmethyl"]))
         paths["genes"] = save_upload(st.file_uploader("Gene annotation (GTF / BED12)", type=["gtf", "gz", "bed"]))
+        paths["depth_normal"] = save_upload(st.file_uploader("Matched-normal depth (optional)",
+                                                             type=["bed", "gz", "bedgraph"]))
+        paths["tumour"] = save_upload(st.file_uploader("bedMethyl tumour (optional)", type=["bed", "gz", "bedmethyl"]))
+        paths["normal"] = save_upload(st.file_uploader("bedMethyl normal (optional)", type=["bed", "gz", "bedmethyl"]))
+        paths["truth"] = save_upload(st.file_uploader("Comparison SV VCF (optional)", type=["vcf", "gz"]))
 
     st.header("Windows")
     region_text = st.text_area(
@@ -151,6 +172,9 @@ with st.sidebar:
                                         help="0 estimates it once from the whole depth file (autosomes). "
                                              "Set it by hand for aneuploid tumours where the median "
                                              "isn't the baseline-ploidy depth.")
+        use_ratio = st.checkbox("Use tumour/normal depth ratio", value=True,
+                                disabled=not paths.get("depth_normal"),
+                                help="Needs a matched-normal depth file with the same bins.")
         cn_cap = st.number_input("Y-axis max (0 = auto)", 0.0, 200.0, 0.0)
         y_scale = st.radio("Y scale", ["Linear", "Square root", "Log2(CN+1)"], horizontal=True,
                            help="Non-linear scales keep CN 1-3 readable next to high-level amplicons.")
@@ -166,8 +190,9 @@ with st.sidebar:
         max_gene_rows = st.slider("Max gene rows", 1, 12, 5)
 
     with st.expander("Methylation", expanded=True):
-        meth_tracks = st.multiselect("Tracks", ["Aggregate", "HP1", "HP2"],
-                                     default=["HP1", "HP2"] if paths["hp1"] else ["Aggregate"])
+        available = [lab for lab, k in METH_TRACKS if paths.get(k)]
+        preferred = [lab for lab in available if lab in ("HP1", "HP2", "Tumour", "Normal")] or available
+        meth_tracks = st.multiselect("Tracks", [lab for lab, _ in METH_TRACKS], default=preferred)
         mod_code = st.selectbox("Modification", ["m", "h"], format_func={"m": "5mC", "h": "5hmC"}.get)
         min_cov = st.number_input("Min valid coverage per CpG", 1, 200, 5)
         meth_bins = st.slider("Methylation points per view", 100, 3000, 1000, 100)
@@ -257,6 +282,11 @@ if not depth.empty:
     if not np.isfinite(dd) or dd <= 0:              # e.g. no autosomes in the file
         dd = float(depth["depth"].median())
     depth = depth.assign(cn_est=ploidy * depth["depth"] / dd)
+    if use_ratio and paths.get("depth_normal"):
+        dn = load_depth(file_key(paths["depth_normal"]), region_text)
+        med_n = load_median_depth(file_key(paths["depth_normal"]))
+        if not dn.empty and np.isfinite(med_n) and med_n > 0:
+            depth = T.tumour_normal_cn(depth, dn, dd, med_n, ploidy)
     cov_pts = T.rebin(depth, wins, "cn_est", n_bins=n_bins)
     cn_raw = T.refine_cn_from_depth(cn_raw, depth)    # caller gave no CN -> use coverage
 cn_segs = T.fill_baseline(cn_raw, wins, ploidy) if paths["cnv"] else pd.DataFrame()
@@ -265,7 +295,7 @@ if not cn_segs.empty and (cn_segs["cn_source"] == "guess").any():
                "drawn as DEL=1 / DUP=3.")
 
 meth = {}
-for label, k in [("Aggregate", "meth"), ("HP1", "hp1"), ("HP2", "hp2")]:
+for label, k in METH_TRACKS:
     if label in meth_tracks and paths[k]:
         m = load_meth(file_key(paths[k]), region_text, mod_code, min_cov)
         if not m.empty:
@@ -299,12 +329,19 @@ geo = T.junction_geometry(sv, wins, cn_plot, tf1(y_default), arc_t)
 
 n_junc = len(geo["arcs"]) + len(geo["stubs"])
 if n_junc > max_junctions:
-    ranked = sorted(geo["arcs"] + geo["stubs"], key=lambda j: -j["support"])[:max_junctions]
+    ranked = sorted(geo["arcs"] + geo["stubs"],
+                    key=lambda j: -(0 if pd.isna(j["support"]) else j["support"]))[:max_junctions]
     keep_ids = {id(j) for j in ranked}
     geo["arcs"] = [j for j in geo["arcs"] if id(j) in keep_ids]
     geo["stubs"] = [j for j in geo["stubs"] if id(j) in keep_ids]
     st.caption(f"Showing the {max_junctions} best-supported of {n_junc} junctions in view "
                "(raise the limit under Junctions, or zoom in).")
+
+truth_geo = None
+if paths.get("truth"):
+    tsv = load_sv(file_key(paths["truth"]), False, 0)
+    if not tsv.empty:
+        truth_geo = T.junction_geometry(tsv, wins, cn_plot, tf1(y_default), arc_t * 1.15)
 
 genes_all, exons_all, glay = None, None, None
 if paths["genes"]:
@@ -404,6 +441,15 @@ for svtype in SV_COLORS:
         hovertemplate=f"<b>{svtype}</b> %{{customdata[0]}}<br>%{{customdata[1]}} ↔ %{{customdata[2]}}"
                       "<br>support %{customdata[3]}  %{customdata[4]}<br><i>click to zoom</i><extra></extra>",
     ), 1, [T.junction_region(a["c1"], a["p1"], a["c2"], a["p2"], zoom_pad) for a in arcs])
+
+# 1c'. comparison set (e.g. truth) as grey dashed arcs, slightly taller than the calls
+if truth_geo and truth_geo["arcs"]:
+    xs, ys = [], []
+    for a in truth_geo["arcs"]:
+        xs += list(a["xs"]) + [None]
+        ys += list(a["ys"]) + [None]
+    fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", hoverinfo="skip", name="Comparison set",
+                             line=dict(color="rgba(90,90,90,0.7)", width=1.5, dash="dash")), row=1, col=1)
 
 # 1d. junctions whose partner is outside every window: stub + label
 if geo["stubs"]:
