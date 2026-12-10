@@ -1,5 +1,5 @@
 """
-gTrack-style viewer for wf-human-variation outputs.
+GenomeLoom - gTrack-style viewer for wf-human-variation outputs.
 
     streamlit run app.py
 
@@ -24,7 +24,7 @@ st.set_page_config(page_title="GenomeLoom", page_icon="🧬", layout="wide")
 SV_COLORS = {"DEL": "#d62728", "DUP": "#1f77b4", "INV": "#ff7f0e",
              "BND": "#9467bd", "INS": "#2ca02c", "UNK": "#7f7f7f"}
 HP_COLORS = {"Aggregate": "#444444", "HP1": "#e377c2", "HP2": "#17becf"}
-CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "gtrack_viewer")
+CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "gnomeloom")
 
 # wf-human-variation file name patterns, relative to the output folder
 PATTERNS = {
@@ -523,7 +523,7 @@ if jump_opts:
         navigate(jump_opts[choice])
 
 PLOT_CONFIG = {"displaylogo": False,
-               "toImageButtonOptions": {"format": "svg", "filename": "gtrack_view", "scale": 1}}
+               "toImageButtonOptions": {"format": "svg", "filename": "genome_view", "scale": 1}}
 event = None
 chart_key = f"main_{ss['nav']}"
 for kw in ({"width": "stretch"}, {"use_container_width": True}):
@@ -536,7 +536,7 @@ for kw in ({"width": "stretch"}, {"use_container_width": True}):
 else:                       # Streamlit < 1.35: no click events, the jump box still works
     st.plotly_chart(fig, use_container_width=True, config=PLOT_CONFIG)
 st.download_button("Download this view as interactive HTML", fig.to_html(include_plotlyjs=True),
-                   "gtrack_view.html", mime="text/html",
+                   "genomeloom_view.html", mime="text/html",
                    help="Self-contained page with hover and zoom, for sharing. The camera icon "
                         "in the plot toolbar saves an SVG for figures.")
 

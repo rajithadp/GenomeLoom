@@ -7,7 +7,7 @@ underneath, with breakpoint guide lines running through it.
 ![overview](docs/overview.png)
 
 ```
-conda env create -f environment.yml && conda activate gtrack   # or: pip install -r requirements.txt
+conda env create -f environment.yml && conda activate genomeloom   # or: pip install -r requirements.txt
 python make_test_data.py test_data SAMPLE      # fake outputs: amplicon, deletion, translocation, HP1-only hypomethylation
 streamlit run app.py
 ```

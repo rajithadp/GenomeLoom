@@ -1,4 +1,4 @@
-name: gtrack
+name: genomeloom
 channels:
   - conda-forge
   - bioconda
