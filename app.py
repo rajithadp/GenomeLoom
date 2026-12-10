@@ -19,7 +19,7 @@ from plotly.subplots import make_subplots
 
 import tracks as T
 
-st.set_page_config(page_title="gTrack-style viewer", layout="wide")
+st.set_page_config(page_title="GenomeLoom", page_icon="🧬", layout="wide")
 
 SV_COLORS = {"DEL": "#d62728", "DUP": "#1f77b4", "INV": "#ff7f0e",
              "BND": "#9467bd", "INS": "#2ca02c", "UNK": "#7f7f7f"}
@@ -218,7 +218,7 @@ def type_group(t: str) -> str:
 # ---------------------------------------------------------------------------
 # Main
 # ---------------------------------------------------------------------------
-st.title("gTrack-style viewer")
+st.title("🧬 GenomeLoom")
 st.caption("Copy-number segments with SV junctions drawn as arcs between breakpoints, "
            "plus haplotype-resolved methylation. Built for wf-human-variation outputs.")
 
