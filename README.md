@@ -34,6 +34,10 @@ GenomeLoom visualizes copy number as segments on a y-axis, with SV junctions dra
 - **Truth Set Benchmarking:** Upload a truth VCF to instantly calculate precision/recall and visually audit false negatives/positives.
 - **Intelligent Scaling:** Automatically switches to gene-density histograms and highlights centromeres when zooming out to whole-chromosome views.
 
+### Multi-Window Translocation View
+See how structural variants connect different chromosomes while retaining full gene and copy-number context.
+![GenomeLoom Multi-Window](docs/multi_window.png)
+
 ---
 
 ## 🚀 Quick Start
@@ -117,6 +121,8 @@ python make_test_data.py somatic_data DEMO --somatic
 - **Centromeres:** Provide a UCSC cytoband file and centromeres will be shaded red (`cen`) while heterochromatin is shaded grey.
 - **Arc Attachment:** If no CN segments are loaded, arc ends sit on the coverage-derived CN beside the breakpoint (median of 5 bins), not the baseline ploidy.
 
+![GenomeLoom Whole Chromosome](docs/whole_chromosome.png)
+
 ### Truth Set Benchmarking
 
 - Provide a **Comparison SV VCF** (e.g., a GIAB or COLO829 truth set) in the sidebar to unlock the **Truth set** tab below the plot.
@@ -124,6 +130,8 @@ python make_test_data.py somatic_data DEMO --somatic
 - Ignores SV type and end order (so a `DEL` call can match a `BND` truth record if the breakpoints match).
 - Calculates **Precision** and **Recall**, and displays a table of matched, missed, and false-positive events.
 - Click any row in the table to instantly zoom the main plot to that event.
+
+![GenomeLoom Truth Set Benchmarking](docs/truth_set.png)
 
 > **Note:** "Not in truth" isn't always a false positive; truth sets often miss low-VAF or complex events.
 
