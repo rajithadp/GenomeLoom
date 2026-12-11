@@ -34,6 +34,10 @@ GenomeLoom visualizes copy number as segments on a y-axis, with SV junctions dra
 - **Truth Set Benchmarking:** Upload a truth VCF to instantly calculate precision/recall and visually audit false negatives/positives.
 - **Intelligent Scaling:** Automatically switches to gene-density histograms and highlights centromeres when zooming out to whole-chromosome views.
 
+### Haplotype-Resolved Methylation
+Real ONT data (COLO829 tumour, 7 Mb around MYC): copy number, genes and phased 5mC in one view. HP1 and HP2 are drawn as separate tracks, here showing large hypomethylated domains and promoter dips that both haplotypes share.
+![GenomeLoom methylation](docs/colo829_methylation.jpg)
+
 ### Multi-Window Translocation View
 See how structural variants connect different chromosomes while retaining full gene and copy-number context.
 ![GenomeLoom Multi-Window](docs/multi_window.png)
@@ -144,6 +148,27 @@ python make_test_data.py somatic_data DEMO --somatic
 - **Public Data:** Use EPI2ME's demo set (HG002 + mods) or the ONT Open Data datasets on AWS (`aws s3 ls --no-sign-request s3://ont-open-data/`).
 - **HPC/Cluster:** Run the pipeline with `-profile singularity`, then copy back only the small outputs (VCFs, `regions.bed.gz`, `bedmethyl.gz`). That's a few hundred MB, not the CRAM.
 - **Subset the BAM:** Run `samtools view -b in.bam chr8` first to extract a single chromosome. The pipeline will run much lighter on a laptop.
+
+### Methylation tracks from a CRAM (no pipeline run)
+If the reads carry `MM`/`ML` tags (and `HP` for phased data), you can make bedMethyl for one region yourself. This example streams 7 Mb of the public COLO829 tumour CRAM, and any CRAM or BAM works the same way:
+
+```bash
+export REF_PATH="https://ont-open-data.s3.amazonaws.com/colo829_2024.03/wf_somatic_variation/sup/ref_cache/%2s/%2s/%s"
+samtools view -b https://ont-open-data.s3.amazonaws.com/colo829_2024.03/wf_somatic_variation/sup/COLO829_tumor.ht.cram \
+  chr8:125000000-132000000 -o tumor.bam && samtools index tumor.bam
+samtools faidx <reference.fasta> chr8 > chr8.fa && samtools faidx chr8.fa
+
+samtools view -b -d HP:1 tumor.bam -o hp1.bam && samtools index hp1.bam
+samtools view -b -d HP:2 tumor.bam -o hp2.bam && samtools index hp2.bam
+for s in tumor hp1 hp2; do        # modkit 0.6.x
+  modkit pileup $s.bam $s.bed --ref chr8.fa --cpg --combine-strands \
+    --modified-bases 5mC 5hmC --region chr8:125000000-132000000
+done
+gzip -c tumor.bed > SAMPLE.wf_mods.bedmethyl.gz
+gzip -c hp1.bed   > SAMPLE.wf_mods.1.bedmethyl.gz
+gzip -c hp2.bed   > SAMPLE.wf_mods.2.bedmethyl.gz
+```
+Put the three files in your data folder. GenomeLoom picks them up by name. Option names differ between modkit versions, so check `modkit pileup --help` if one is rejected.
 
 ---
 
