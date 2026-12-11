@@ -757,7 +757,11 @@ if tab_truth:
                 table.insert(5, "genes_a", [T.genes_at(genes_all, c, p) for c, p in zip(table["_c1"], table["_p1"])])
                 table.insert(7, "genes_b", [T.genes_at(genes_all, c, p) if isinstance(c, str) else ""
                                             for c, p in zip(table["_c2"], table["_p2"])])
-            visible = table[[c for c in table.columns if not c.startswith("_")]]
+            tsv_out = table[[c for c in table.columns if not c.startswith("_")]]
+            # display copy: whole numbers with separators, blank instead of "None" for missing values
+            visible = tsv_out.copy()
+            for col in ("size", "support", "offset_bp"):
+                visible[col] = [f"{v:,.0f}" if pd.notna(v) and np.isfinite(v) else "" for v in visible[col]]
             st.caption("offset_bp: distance to the matched junction, or for missed events to the nearest "
                        "call on the same chromosomes (just above the tolerance? raise it). "
                        "Click a row to zoom there.")
@@ -776,5 +780,5 @@ if tab_truth:
                 r = table.iloc[sel[0]]
                 c2 = r["_c2"] if isinstance(r["_c2"], str) else None
                 navigate(T.junction_region(r["_c1"], r["_p1"], c2, r["_p2"], zoom_pad))
-            st.download_button("Download comparison (TSV)", visible.to_csv(sep="\t", index=False),
+            st.download_button("Download comparison (TSV)", tsv_out.to_csv(sep="\t", index=False),
                                "truth_comparison.tsv")
