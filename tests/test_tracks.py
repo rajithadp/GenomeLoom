@@ -253,3 +253,69 @@ def test_cytoband_shading(tmp_path):
     assert kinds["acen"] == (21_700_000, 25_100_000)         # two acen bands merged
     assert kinds["gvar"] == (25_100_000, 43_200_000)
     assert len(sh) == 2
+
+
+def test_arcs_attach_to_flank_coverage_without_cn_segments():
+    # COLO829 1q: no CNV calls, coverage says CN 2 on 1p and CN 4 on 1q; baseline ploidy 3.
+    starts = np.arange(0, 2_000_000, 50_000)
+    cov = pd.DataFrame({"chrom": "chr1", "start": starts, "end": starts + 50_000,
+                        "cn_est": np.where(starts < 1_000_000, 2.0, 4.0)})
+    sv = pd.DataFrame([dict(chrom1="chr1", pos1=1_500_000, side1="L", chrom2="chr1",
+                            pos2=1_600_000, side2="R", svtype="DEL", svlen=100_000,
+                            support=10, id="d", filter="PASS")])
+    w = T.parse_windows("chr1:0-2e6")
+    a = T.junction_geometry(sv, w, None, 3.0, 1.0, cov=cov)["arcs"][0]
+    assert a["ys"][0] == 4.0 and a["ys"][-1] == 4.0          # on the 1q level, not baseline 3
+    assert T.junction_geometry(sv, w, None, 3.0, 1.0)["arcs"][0]["ys"][0] == 3.0
+    look = T.CoverageCN(cov)
+    assert look("1", 1_000_000, "L", 3) == 2.0 and look("1", 1_000_000, "R", 3) == 4.0
+    assert look("chr2", 5, "L", 3) == 3                      # no coverage -> default
+
+
+def test_padded_regions():
+    w = T.parse_windows("chr1:207,757,884-207,891,472\nchr6:100-200")
+    p = T.parse_windows(T.padded_regions(w, 1_000_000))
+    assert (p[0].start, p[0].end) == (206_757_884, 208_891_472)
+    assert p[1].start == 0                                   # clipped at 0
+
+
+def _j(id_, c1, p1, c2=None, p2=np.nan, svtype="BND", svlen=np.nan):
+    return dict(id=id_, chrom1=c1, pos1=p1, chrom2=c2, pos2=p2, side1="L", side2="R",
+                svtype=svtype, svlen=svlen, support=10, filter="PASS")
+
+
+def test_compare_sv():
+    calls = pd.DataFrame([
+        _j("c_del", "chr1", 1_000_400, "chr1", 5_000_000, "DEL"),     # truth t_del, 400 bp off
+        _j("c_tra", "chr6", 2_919_923, "chr1", 33_053_495),           # ends swapped vs truth
+        _j("c_ins", "chr2", 500_100, svtype="INS", svlen=300),
+        _j("c_fp", "chr3", 10_000, "chr3", 90_000, "DEL"),
+        _j("c_dup2", "chr1", 1_000_900, "chr1", 5_000_100, "BND"),    # 2nd call on t_del: FP
+    ])
+    truth = pd.DataFrame([
+        _j("t_del", "1", 1_000_000, "1", 5_000_000, "DEL"),           # '1' vs 'chr1'
+        _j("t_tra", "1", 33_053_500, "6", 2_919_900),
+        _j("t_ins", "2", 500_000, svtype="INS", svlen=320),
+        _j("t_miss", "X", 100_000, "X", 300_000, "DEL"),
+        _j("t_far", "chr3", 10_000, "chr3", 95_000, "DEL"),           # 5 kb off at one end
+    ])
+    c, t, s = T.compare_sv(calls, truth, tol=1000)
+    st = dict(zip(c.id, c.status))
+    assert st == {"c_del": "matched", "c_tra": "matched", "c_ins": "matched",
+                  "c_fp": "not in truth", "c_dup2": "not in truth"}
+    tt = t.set_index("id")
+    assert tt.loc["t_del", "call_id"] == "c_del"                     # closest call wins
+    assert tt.loc["t_miss", "status"] == "missed" and np.isnan(tt.loc["t_miss", "nearest"])
+    assert tt.loc["t_far", "nearest"] == 5000                         # hint: raise the tolerance
+    assert (s["matched"], s["calls"], s["truth"]) == (3, 5, 5)
+    assert abs(s["precision"] - 0.6) < 1e-9 and abs(s["recall"] - 0.6) < 1e-9
+    _, t2, s2 = T.compare_sv(calls, truth, tol=6000)
+    assert s2["matched"] == 4                                         # t_far now found
+    e = T.compare_sv(calls.iloc[:0], truth)[2]
+    assert e["matched"] == 0 and e["precision"] != e["precision"]     # NaN, not a crash
+
+
+def test_sv_span():
+    sv = pd.DataFrame([_j("a", "chr1", 100, "chr1", 600, "DEL"), _j("b", "chr1", 1, "chr2", 5),
+                       _j("c", "chr1", 5, svtype="INS", svlen=40)])
+    assert list(T.sv_span(sv)) == [500, np.inf, 40]

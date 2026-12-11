@@ -58,6 +58,25 @@ dashed arcs ("Comparison SV VCF").
   `https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/cytoBand.txt.gz`) and centromeres are
   shaded red ("cen") and heterochromatin grey. Any `cytoBand*` file in the data folder is picked up.
 
+- **Arc ends without CNV calls:** when no CN segments are loaded, each arc end sits on the
+  coverage-derived CN beside its breakpoint (median of 5 bins), not on the baseline ploidy.
+- **Coarse coverage:** if a window holds fewer than ~12 coverage bins (COLO829's files use 50 kb
+  bins), a note says so: small CN changes can't be seen at that zoom.
+
+## Comparing calls with a truth set
+Give a "Comparison SV VCF" (e.g. the COLO829 truth set) and a **Truth set** tab appears below
+the plot. It matches calls to truth junctions across the whole genome (or only the windows in view):
+- A call matches when both ends are on the same chromosomes and each end is within the
+  breakpoint tolerance (default 1 kb). SV type and end order are ignored, because callers label
+  the same junction differently (DEL vs BND). Insertions match insertions. Each call and each
+  truth event is used once, closest pairs first.
+- Calls follow the sidebar filters (PASS, min support, SV types, min length); the truth set uses
+  the same min length.
+- The tab shows matched / not in truth / missed counts, precision and recall, and a table.
+  For missed events, `offset_bp` is the distance to the nearest call on the same chromosomes
+  (up to 1 Mb), so you can see when the tolerance is just too tight. Click a row to zoom there.
+- "Not in truth" isn't always a false positive: truth sets miss low-VAF and complex events.
+
 ## Reading the plot
 - Arcs attach to the CN of the flank each breakend keeps. A DEL arc jumps *over*
   the lost segment, a DUP arc sits *on* the gained segment, and a BND joins two windows.

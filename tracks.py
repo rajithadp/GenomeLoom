@@ -613,12 +613,12 @@ class CoverageCN:
             return default
         st_, en, cn = t
         if side == "L":
-            i = np.searchsorted(en, pos, side="right")
+            i = np.searchsorted(en, pos, side="right")     # bins ending at or before pos
             sel = slice(max(0, i - self.k), i)
             if i == 0 or pos - en[i - 1] > self.max_gap:
                 return default
         else:
-            i = np.searchsorted(st_, pos, side="left")
+            i = np.searchsorted(st_, pos, side="left")     # bins starting at or after pos
             sel = slice(i, i + self.k)
             if i >= len(st_) or st_[i] - pos > self.max_gap:
                 return default
@@ -954,3 +954,78 @@ def cyto_shading(cyto: pd.DataFrame, wins: list[Window],
         else:
             merged.append(dict(d))
     return merged
+
+
+# ---------------------------------------------------------------------------
+# Call set vs truth set
+# ---------------------------------------------------------------------------
+def _ends(sv: pd.DataFrame) -> pd.DataFrame:
+    """Order each junction's two ends (chromosome, position) so A <= B; INS keep only end A."""
+    k1 = sv["chrom1"].map(norm_chrom)
+    is_pt = sv["chrom2"].isna()
+    k2 = sv["chrom2"].map(lambda c: norm_chrom(c) if isinstance(c, str) else "")
+    p1, p2 = sv["pos1"].astype(float), sv["pos2"].astype(float)
+    swap = (~is_pt) & ((k2 < k1) | ((k2 == k1) & (p2 < p1)))
+    out = pd.DataFrame({"ka": k1.where(~swap, k2), "pa": p1.where(~swap, p2),
+                        "kb": k2.where(~swap, k1), "pb": p2.where(~swap, p1), "point": is_pt},
+                       index=sv.index)
+    return out
+
+
+def sv_span(sv: pd.DataFrame) -> pd.Series:
+    """Event size: |pos2 - pos1| on one chromosome, SVLEN for insertions, inf between chromosomes."""
+    same = sv["chrom2"].notna() & (sv["chrom1"].map(norm_chrom)
+                                   == sv["chrom2"].map(lambda c: norm_chrom(c) if isinstance(c, str) else None))
+    span = pd.Series(np.inf, index=sv.index)
+    span[same] = (sv.loc[same, "pos2"].astype(float) - sv.loc[same, "pos1"].astype(float)).abs()
+    pt = sv["chrom2"].isna()
+    span[pt] = sv.loc[pt, "svlen"].astype(float)
+    return span
+
+
+def compare_sv(calls: pd.DataFrame, truth: pd.DataFrame, tol: int = 1000, near_max: float = 1e6):
+    """
+    Match calls to a truth set, one to one.
+    A call matches a truth junction when both ends lie on the same chromosomes and each end is
+    within `tol` bp (end order and SV type are ignored, since callers label the same junction
+    differently: DEL vs BND, which record comes first). Insertions match insertions by position.
+    Closest pairs are matched first.
+    Returns (calls, truth, summary):
+      calls  + status ('matched' / 'not in truth'), truth_id, dist
+      truth  + status ('matched' / 'missed'), call_id, dist, nearest (bp to the closest call on
+               the same chromosome pair, if within near_max; tells you if tol is too tight)
+    """
+    calls = calls.reset_index(drop=True).copy()
+    truth = truth.reset_index(drop=True).copy()
+    calls["status"], calls["truth_id"], calls["dist"] = "not in truth", "", np.nan
+    truth["status"], truth["call_id"], truth["dist"], truth["nearest"] = "missed", "", np.nan, np.nan
+    if not calls.empty and not truth.empty:
+        ec, et = _ends(calls), _ends(truth)
+        pairs = []                                    # (dist, call_i, truth_j)
+        for (ka, kb, pt), t in et.groupby(["ka", "kb", "point"]):
+            c = ec[(ec["ka"] == ka) & (ec["kb"] == kb) & (ec["point"] == pt)]
+            if c.empty:
+                continue
+            d = np.abs(c["pa"].to_numpy()[:, None] - t["pa"].to_numpy()[None, :])
+            if not pt:
+                d = np.maximum(d, np.abs(c["pb"].to_numpy()[:, None] - t["pb"].to_numpy()[None, :]))
+            near = d.min(axis=0)
+            truth.loc[t.index, "nearest"] = np.where(near <= near_max, near, np.nan)
+            ci, tj = np.nonzero(d <= tol)
+            pairs += zip(d[ci, tj], c.index[ci], t.index[tj])
+        used_c, used_t = set(), set()
+        for dist, i, j in sorted(pairs):
+            if i in used_c or j in used_t:
+                continue
+            used_c.add(i)
+            used_t.add(j)
+            calls.loc[i, ["status", "truth_id", "dist"]] = ["matched", truth.at[j, "id"], dist]
+            truth.loc[j, ["status", "call_id", "dist"]] = ["matched", calls.at[i, "id"], dist]
+    tp = int((truth["status"] == "matched").sum())
+    n_calls, n_truth = len(calls), len(truth)
+    prec = tp / n_calls if n_calls else np.nan
+    rec = tp / n_truth if n_truth else np.nan
+    f1 = 2 * prec * rec / (prec + rec) if n_calls and n_truth and (prec + rec) > 0 else np.nan
+    summary = dict(matched=tp, calls=n_calls, truth=n_truth, not_in_truth=n_calls - tp,
+                   missed=n_truth - tp, precision=prec, recall=rec, f1=f1)
+    return calls, truth, summary

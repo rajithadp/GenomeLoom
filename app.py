@@ -324,6 +324,7 @@ for label, k in METH_TRACKS:
         m = load_meth(file_key(paths[k]), region_text, mod_code, min_cov)
         if not m.empty:
             meth[label] = T.rebin(m, wins, "pct", n_bins=meth_bins, weight_col="valid_cov")
+
 # tell the user when the coverage is too coarse for the window (e.g. 50 kb bins, 100 kb view)
 if not depth.empty:
     bin_bp = float((depth["end"] - depth["start"]).median())
@@ -332,6 +333,7 @@ if not depth.empty:
         st.caption(f"ℹ️ Coverage bins are {bin_bp/1e3:,.0f} kb, so {sparse[0].label()} holds only "
                    f"~{sparse[0].width / bin_bp:.0f} bins. Copy-number changes smaller than a few bins "
                    "won't show; finer bins need mosdepth re-run on the BAM (e.g. --by 1000).")
+
 # --- y range / scale for the CN panel ---
 TF = {"Linear": lambda v: np.asarray(v, dtype=float),
       "Square root": lambda v: np.sqrt(np.maximum(np.asarray(v, dtype=float), 0)),
@@ -351,6 +353,7 @@ ymax_cn = cn_cap if cn_cap > 0 else None
 ymax = tf1(ymax_cn) if ymax_cn else tf1(cn_top) + 2.2 * arc_t
 cn_plot = cn_segs.assign(cn=TF(cn_segs["cn"])) if not cn_segs.empty else None
 
+# with no CN segments, arc ends attach to the coverage-derived CN beside each breakpoint
 cov_plot = None
 if not depth_flank.empty and "cn_est" in depth_flank:
     cov_plot = depth_flank[["chrom", "start", "end"]].assign(cn_est=TF(depth_flank["cn_est"]))
@@ -659,7 +662,8 @@ c1.metric("Junctions in view", len(geo["arcs"]) + len(geo["stubs"]))
 c2.metric("…with partner outside view", len(geo["stubs"]))
 c3.metric("Called CN segments", int(cn_segs["called"].sum()) if not cn_segs.empty else 0)
 
-tab1, tab2, tab3 = st.tabs(["Junctions", "CN segments", "Files"])
+tab_names = ["Junctions", "CN segments", "Files"] + (["Truth set"] if paths.get("truth") else [])
+tab1, tab2, tab3, *tab_truth = st.tabs(tab_names)
 with tab1:
     rows = [dict(type=a["svtype"], id=a["id"], end_a=a["a"], end_b=a["b"], support=a["support"],
                  svlen=a["svlen"], partner_in_view=True) for a in geo["arcs"]]
@@ -680,3 +684,97 @@ with tab2:
     st.dataframe(cn_segs, hide_index=True)
 with tab3:
     st.json({k: v for k, v in paths.items()})
+
+# ---------------------------------------------------------------------------
+# Calls vs comparison (truth) set, genome-wide
+# ---------------------------------------------------------------------------
+def _end(c, p):
+    return "" if not isinstance(c, str) else f"{c}:{int(p):,}"
+
+
+def in_view(df):
+    if df.empty:
+        return pd.Series(dtype=bool)
+    a = df.apply(lambda r: not np.isnan(T.to_global(wins, r.chrom1, [r.pos1])[0]), axis=1)
+    b = df.apply(lambda r: isinstance(r.chrom2, str)
+                 and not np.isnan(T.to_global(wins, r.chrom2, [r.pos2])[0]), axis=1)
+    return a | b
+
+
+if tab_truth:
+    with tab_truth[0]:
+        tsv_all = load_sv(file_key(paths["truth"]), False, 0)
+        q1, q2, q3 = st.columns([1, 1, 2])
+        tol = q1.number_input("Breakpoint tolerance (bp)", 0, 1_000_000, 1_000, step=500,
+                              help="A call matches when both of its ends are within this distance "
+                                   "of a truth junction's ends. SV type is ignored.")
+        scope = q2.radio("Scope", ["Whole genome", "Windows in view"], key="truth_scope")
+        q3.caption("Calls use the sidebar filters (PASS, support, SV types, min length). The truth "
+                   "set uses the same min length, and drops insertions when INS is unticked.")
+        calls_c = sv[T.sv_span(sv) >= min_len] if not sv.empty else sv
+        truth_c = tsv_all[T.sv_span(tsv_all) >= min_len] if not tsv_all.empty else tsv_all
+        if "INS" not in show_types and not truth_c.empty:
+            truth_c = truth_c[truth_c["svtype"] != "INS"]
+        if scope == "Windows in view":
+            calls_c = calls_c[in_view(calls_c)] if not calls_c.empty else calls_c
+            truth_c = truth_c[in_view(truth_c)] if not truth_c.empty else truth_c
+        if truth_c.empty:
+            st.info("No truth-set junctions in scope.")
+        else:
+            cm, tm, sm = T.compare_sv(calls_c, truth_c, tol=tol)
+            pct = lambda v: "–" if pd.isna(v) else f"{100 * v:.0f}%"
+            m1, m2, m3, m4, m5 = st.columns(5)
+            m1.metric("Matched", sm["matched"])
+            m2.metric("Not in truth", sm["not_in_truth"], help="Calls with no truth junction nearby. "
+                      "Some may be real: truth sets miss low-VAF and complex events.")
+            m3.metric("Missed", sm["missed"])
+            m4.metric("Precision", pct(sm["precision"]))
+            m5.metric("Recall", pct(sm["recall"]))
+
+            def rows(df, kind):
+                return pd.DataFrame({
+                    "status": df["status"],
+                    "call": df["id"] if kind == "call" else df["call_id"],
+                    "truth": df["truth_id"] if kind == "call" else df["id"],
+                    "type": df["svtype"],
+                    "end_a": [_end(c, p) for c, p in zip(df["chrom1"], df["pos1"])],
+                    "end_b": [_end(c, p) for c, p in zip(df["chrom2"], df["pos2"])],
+                    "size": T.sv_span(df).replace(np.inf, np.nan),
+                    "support": df["support"],
+                    "offset_bp": df["dist"] if kind == "call" else df["nearest"],
+                    "_c1": df["chrom1"], "_p1": df["pos1"], "_c2": df["chrom2"], "_p2": df["pos2"],
+                })
+            table = pd.concat([rows(cm, "call"), rows(tm[tm["status"] == "missed"], "truth")],
+                              ignore_index=True)
+            show = st.multiselect("Show", ["matched", "not in truth", "missed"],
+                                  default=["missed", "not in truth", "matched"], key="truth_show")
+            order = {"missed": 0, "not in truth": 1, "matched": 2}
+            table = (table[table["status"].isin(show)]
+                     .sort_values(["status", "support"], key=lambda c: c.map(order) if c.name == "status"
+                                  else -c.fillna(0))
+                     .reset_index(drop=True))
+            if genes_all is not None and 0 < len(table) <= 1500:
+                table.insert(5, "genes_a", [T.genes_at(genes_all, c, p) for c, p in zip(table["_c1"], table["_p1"])])
+                table.insert(7, "genes_b", [T.genes_at(genes_all, c, p) if isinstance(c, str) else ""
+                                            for c, p in zip(table["_c2"], table["_p2"])])
+            visible = table[[c for c in table.columns if not c.startswith("_")]]
+            st.caption("offset_bp: distance to the matched junction, or for missed events to the nearest "
+                       "call on the same chromosomes (just above the tolerance? raise it). "
+                       "Click a row to zoom there.")
+            sel = None
+            try:
+                ev = st.dataframe(visible, hide_index=True, on_select="rerun", selection_mode="single-row",
+                                  key=f"truth_tbl_{ss['nav']}")
+                sel = ev["selection"]["rows"] if ev else []
+            except TypeError:                     # Streamlit < 1.35: no row selection
+                st.dataframe(visible, hide_index=True)
+                pick = st.selectbox("Zoom to", range(len(table)), index=None, key=f"truth_pick_{ss['nav']}",
+                                    format_func=lambda i: f"{table.at[i, 'status']}: {table.at[i, 'end_a']} "
+                                                          f"↔ {table.at[i, 'end_b']}")
+                sel = [] if pick is None else [pick]
+            if sel:
+                r = table.iloc[sel[0]]
+                c2 = r["_c2"] if isinstance(r["_c2"], str) else None
+                navigate(T.junction_region(r["_c1"], r["_p1"], c2, r["_p2"], zoom_pad))
+            st.download_button("Download comparison (TSV)", visible.to_csv(sep="\t", index=False),
+                               "truth_comparison.tsv")
