@@ -16,3 +16,5 @@ test_data/
 # R history
 .Rhistory
 *.gtf.gz
+somatic_data/
+colo829/
