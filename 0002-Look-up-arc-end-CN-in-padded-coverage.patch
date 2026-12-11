@@ -1,0 +1,103 @@
+From 5fe044bf4cb8356ef6e02f678d0c650d6ba79e0e Mon Sep 17 00:00:00 2001
+From: rajithadp <rajithadp@gmail.com>
+Date: Fri, 11 Dec 2026 07:52:33 +0100
+Subject: [PATCH 2/2] Look up arc-end CN in padded coverage
+
+When zoomed in (e.g. a 130 kb window over 50 kb bins) the window holds only
+one flank bin, so arc ends took a single noisy value. Coverage for arc-end
+lookups is now read 1 Mb around each window; the displayed points are
+unchanged.
+
+Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_0166n15zh2hEp7zaVM7bLrMt
+---
+ app.py               | 28 +++++++++++++++++++---------
+ tests/test_tracks.py |  7 +++++++
+ tracks.py            |  5 +++++
+ 3 files changed, 31 insertions(+), 9 deletions(-)
+
+diff --git a/app.py b/app.py
+index 5ec6c14..9df908d 100644
+--- a/app.py
++++ b/app.py
+@@ -289,18 +289,28 @@ if not sv.empty:
+ 
+ cn_raw = load_cn(file_key(paths["cnv"]), region_text) if paths["cnv"] else pd.DataFrame()
+ 
+-depth = load_depth(file_key(paths["depth"]), region_text) if paths["depth"] else pd.DataFrame()
+-cov_pts = pd.DataFrame()
+-if not depth.empty:
++def coverage_cn(text: str) -> pd.DataFrame:
++    """Depth bins inside the regions in `text`, with a coverage-derived CN estimate (cn_est)."""
++    d = load_depth(file_key(paths["depth"]), text) if paths["depth"] else pd.DataFrame()
++    if d.empty:
++        return d
+     dd = diploid_depth or load_median_depth(file_key(paths["depth"]))
+     if not np.isfinite(dd) or dd <= 0:              # e.g. no autosomes in the file
+-        dd = float(depth["depth"].median())
+-    depth = depth.assign(cn_est=ploidy * depth["depth"] / dd)
++        dd = float(d["depth"].median())
++    d = d.assign(cn_est=ploidy * d["depth"] / dd)
+     if use_ratio and paths.get("depth_normal"):
+-        dn = load_depth(file_key(paths["depth_normal"]), region_text)
++        dn = load_depth(file_key(paths["depth_normal"]), text)
+         med_n = load_median_depth(file_key(paths["depth_normal"]))
+         if not dn.empty and np.isfinite(med_n) and med_n > 0:
+-            depth = T.tumour_normal_cn(depth, dn, dd, med_n, ploidy)
++            d = T.tumour_normal_cn(d, dn, dd, med_n, ploidy)
++    return d
++
++
++depth = coverage_cn(region_text)
++# a padded copy for arc-end lookups: a zoomed window may hold only one flank bin
++depth_flank = coverage_cn(T.padded_regions(wins, 1_000_000)) if not depth.empty else depth
++cov_pts = pd.DataFrame()
++if not depth.empty:
+     cov_pts = T.rebin(depth, wins, "cn_est", n_bins=n_bins)
+     cn_raw = T.refine_cn_from_depth(cn_raw, depth)    # caller gave no CN -> use coverage
+ cn_segs = T.fill_baseline(cn_raw, wins, ploidy) if paths["cnv"] else pd.DataFrame()
+@@ -345,8 +355,8 @@ cn_plot = cn_segs.assign(cn=TF(cn_segs["cn"])) if not cn_segs.empty else None
+ 
+ # with no CN segments, arc ends attach to the coverage-derived CN beside each breakpoint
+ cov_plot = None
+-if not depth.empty and "cn_est" in depth:
+-    cov_plot = depth[["chrom", "start", "end"]].assign(cn_est=TF(depth["cn_est"]))
++if not depth_flank.empty and "cn_est" in depth_flank:
++    cov_plot = depth_flank[["chrom", "start", "end"]].assign(cn_est=TF(depth_flank["cn_est"]))
+ geo = T.junction_geometry(sv, wins, cn_plot, tf1(y_default), arc_t, cov=cov_plot)
+ 
+ n_junc = len(geo["arcs"]) + len(geo["stubs"])
+diff --git a/tests/test_tracks.py b/tests/test_tracks.py
+index 7526f29..cbfc339 100644
+--- a/tests/test_tracks.py
++++ b/tests/test_tracks.py
+@@ -270,3 +270,10 @@ def test_arcs_attach_to_flank_coverage_without_cn_segments():
+     look = T.CoverageCN(cov)
+     assert look("1", 1_000_000, "L", 3) == 2.0 and look("1", 1_000_000, "R", 3) == 4.0
+     assert look("chr2", 5, "L", 3) == 3                      # no coverage -> default
++
++
++def test_padded_regions():
++    w = T.parse_windows("chr1:207,757,884-207,891,472\nchr6:100-200")
++    p = T.parse_windows(T.padded_regions(w, 1_000_000))
++    assert (p[0].start, p[0].end) == (206_757_884, 208_891_472)
++    assert p[1].start == 0                                   # clipped at 0
+diff --git a/tracks.py b/tracks.py
+index 48c81ae..4766718 100644
+--- a/tracks.py
++++ b/tracks.py
+@@ -87,6 +87,11 @@ def parse_windows(text: str, gap_frac: float = 0.04) -> list[Window]:
+     return wins
+ 
+ 
++def padded_regions(wins: list[Window], pad: int) -> str:
++    """Region text with every window widened by `pad` bp on both sides."""
++    return "\n".join(f"{w.chrom}:{max(0, w.start - pad)}-{w.end + pad}" for w in wins)
++
++
+ def to_global(wins: list[Window], chrom: str, pos) -> np.ndarray:
+     """Genomic position(s) -> concatenated x coordinate. NaN if outside every window."""
+     pos = np.asarray(pos, dtype=float)
+-- 
+2.43.0
+
