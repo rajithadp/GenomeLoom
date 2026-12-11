@@ -3,7 +3,7 @@
 **An interactive, multi-omic genomic viewer for Oxford Nanopore `wf-human-variation` and `wf-somatic-variation` outputs.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue)](https://www.python.org/)
 [![Streamlit](https://img.shields.io/badge/Streamlit-1.35%2B-FF4B4B)](https://streamlit.io/)
 
 GenomeLoom visualizes copy number as segments on a y-axis, with SV junctions drawn as arcs between breakpoints. It integrates haplotype-resolved methylation, gene annotations, and truth-set benchmarking into a single, interactive web interface.
