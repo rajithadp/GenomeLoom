@@ -1,98 +1,156 @@
-# GenomeLoom viewer for wf-human-variation
+# 🧬 GenomeLoom
 
-Shows copy number as segments on a y-axis, with SV junctions drawn as arcs
-between breakpoints (gTrack/JaBbA style). Haplotype-resolved methylation sits
-underneath, with breakpoint guide lines running through it.
+**An interactive, multi-omic genomic viewer for Oxford Nanopore `wf-human-variation` and `wf-somatic-variation` outputs.**
 
-![overview](docs/overview.png)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-blue)](https://www.python.org/)
+[![Streamlit](https://img.shields.io/badge/Streamlit-1.35%2B-FF4B4B)](https://streamlit.io/)
 
+GenomeLoom visualizes copy number as segments on a y-axis, with SV junctions drawn as arcs between breakpoints. It integrates haplotype-resolved methylation, gene annotations, and truth-set benchmarking into a single, interactive web interface.
+
+![GenomeLoom Overview](docs/overview.png)
+
+## 📖 Table of Contents
+
+- [Key Features](#-key-features)
+- [Quick Start](#-quick-start)
+- [Data Inputs](#-data-inputs)
+- [Navigating the Plot](#-navigating-the-plot)
+- [Advanced Features](#-advanced-features)
+  - [Somatic (Tumour/Normal) Data](#somatic-tumournormal-data)
+  - [Whole-Chromosome Views](#whole-chromosome-views)
+  - [Truth Set Benchmarking](#truth-set-benchmarking)
+- [Getting Real Outputs](#-getting-real-outputs)
+- [Testing](#-testing)
+- [License](#-license)
+
+---
+
+## ✨ Key Features
+
+- **Multi-Window View:** Display multiple genomic regions side-by-side to visualize inter-chromosomal translocations (like gTrack/JaBbA).
+- **Multi-Omic Integration:** View Copy Number Variations (CNV), Structural Variants (SV), Gene Annotations, and Methylation in one synchronized view.
+- **Somatic & Germline Support:** Fully compatible with both `wf-human-variation` (Sniffles2, Spectre) and `wf-somatic-variation` (Severus, nanomonsv) pipelines.
+- **Truth Set Benchmarking:** Upload a truth VCF to instantly calculate precision/recall and visually audit false negatives/positives.
+- **Intelligent Scaling:** Automatically switches to gene-density histograms and highlights centromeres when zooming out to whole-chromosome views.
+
+---
+
+## 🚀 Quick Start
+
+You can install dependencies using `conda` (recommended) or standard `pip`.
+
+**Using Conda:**
+
+```bash
+conda env create -f environment.yml
+conda activate genomeloom
 ```
-conda env create -f environment.yml && conda activate genomeloom   # or: pip install -r requirements.txt
-python make_test_data.py test_data SAMPLE      # fake outputs: amplicon, deletion, translocation, HP1-only hypomethylation
+
+**Using pip:**
+
+```bash
+python -m venv venv
+source venv/bin/activate  # On Windows: venv\Scripts\activate
+pip install -r requirements.txt
+```
+
+**Generate synthetic test data and run the app:**
+
+```bash
+# Generates fake outputs: amplicon, deletion, translocation, HP1-only hypomethylation
+python make_test_data.py test_data SAMPLE
 streamlit run app.py
 ```
 
-## Inputs (wf-human-variation names)
-| Track | File |
-|---|---|
-| Junction arcs | `{alias}.wf_sv.vcf.gz` (Sniffles2; BND partners parsed from ALT) |
-| CN segments | `{alias}.wf_cnv.vcf.gz` (Spectre) **or** any BED `chrom start end cn` (QDNAseq, your own caller) |
-| Coverage dots | `{alias}.regions.bed.gz` (mosdepth), converted to estimated CN |
-| Methylation | `{alias}.wf_mods.bedmethyl.gz`, `.1.` / `.2.` for HP1/HP2 (`--phased`) |
-| Genes | GTF (GENCODE "basic" recommended) or BED12; any `*.gtf*` in the folder is picked up |
+---
 
-Gene track: one transcript per gene (Ensembl_canonical > MANE_Select > longest), packed into rows.
-Genes containing a breakpoint are drawn in **red**, always labelled, and shown even when their type
-is filtered out (e.g. PVT1 is lncRNA). The junction table lists genes at each breakend.
-`test_data/genes.gtf.gz` is synthetic with approximate coordinates, so use it for testing only.
+## 📁 Data Inputs
 
-Use **Output folder** mode for real data. Files are streamed in chunks and only
-rows inside your windows are kept, so a whole-genome bedMethyl doesn't need to
-fit in RAM. Even faster: bgzip + `tabix -p bed` the bedMethyl and `pip install pysam`.
+GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.
 
-## Navigating
-- **Click** a junction (arc dot or stub), gene label, CN segment, coverage or methylation point to zoom there.
-  A junction opens both breakends (one window if they're within 3 Mb, otherwise two side by side).
-  Clicking needs Streamlit >= 1.35. The "Zoom to" box above the plot works on any version.
-- **Back / Zoom out (3x) / Reset** sit under the region box. Padding for click-zooms is set in the sidebar.
-- **Y scale:** Linear, Square root or Log2(CN+1). The non-linear scales keep CN 1-3 readable next to an amplicon.
-- Coverage dots are scaled by the genome-wide median depth (autosomes, computed once), not the view median.
-  Set the depth by hand for aneuploid tumours.
+| Track | Expected File |
+| :--- | :--- |
+| **Junction arcs** | `{alias}.wf_sv.vcf.gz` (Sniffles2; BND partners parsed from ALT) or `{alias}.wf-somatic-sv.vcf.gz` |
+| **CN segments** | `{alias}.wf_cnv.vcf.gz` (Spectre) or any BED (`chrom start end cn`, e.g., QDNAseq or custom caller) |
+| **Coverage dots** | `{alias}.regions.bed.gz` (`mosdepth`), converted to estimated CN |
+| **Methylation** | `{alias}.wf_mods.bedmethyl.gz` (use `.1.` / `.2.` for HP1/HP2 phased data) |
+| **Genes** | GTF (GENCODE "basic" recommended) or BED12; any `*.gtf*` in the folder is picked up |
+| **Cytobands** | UCSC `cytoBand.txt.gz` (e.g., `hg38`) |
 
-## Somatic (tumour/normal) data
-Outputs of **wf-somatic-variation** are recognised too: the SV VCF
-(`{alias}.wf-somatic-sv.vcf.gz`; Severus in current releases, nanomonsv in older ones such as
-the COLO829 2024.03 data; read support from FORMAT `DV` or `AD`), tumour and normal
-mosdepth regions, and tumour/normal bedMethyl (shown as two methylation tracks).
-With a matched normal, CN is estimated from the **tumour/normal depth ratio**, which removes
-coverage biases shared by both samples. A truth set or second caller can be overlaid as grey
-dashed arcs ("Comparison SV VCF").
-`python make_test_data.py somatic_data DEMO --somatic` writes a synthetic somatic folder.
+**Gene Track Logic:** One transcript per gene (`Ensembl_canonical` > `MANE_Select` > longest), packed into rows. Genes containing a breakpoint are drawn in red, always labelled, and shown even if their type is filtered out (e.g., `PVT1` is lncRNA). The junction table lists genes at each breakend.
 
-## Whole-chromosome views
-- **Gene density mode:** with more than 300 genes in view (adjustable under Genes), only flagged
-  genes are drawn, with a grey gene-density strip underneath.
-- **Short events stay visible:** arcs narrower than 0.6% of the view are widened around their
-  midpoint. Hover, the junction table and the dotted guide lines still use the true breakpoints.
-- **Centromeres / heterochromatin:** give a UCSC cytoband file (hg38:
-  `https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/cytoBand.txt.gz`) and centromeres are
-  shaded red ("cen") and heterochromatin grey. Any `cytoBand*` file in the data folder is picked up.
+> **Note:** `test_data/genes.gtf.gz` is synthetic and should only be used for testing.
 
-- **Arc ends without CNV calls:** when no CN segments are loaded, each arc end sits on the
-  coverage-derived CN beside its breakpoint (median of 5 bins), not on the baseline ploidy.
-- **Coarse coverage:** if a window holds fewer than ~12 coverage bins (COLO829's files use 50 kb
-  bins), a note says so: small CN changes can't be seen at that zoom.
+Use **Output folder** mode for real data. Files are streamed in chunks and only rows inside your windows are kept, so a whole-genome bedMethyl doesn't need to fit in RAM. For even faster performance, run `bgzip` + `tabix -p bed` on the bedMethyl file and `pip install pysam`.
 
-## Comparing calls with a truth set
-Give a "Comparison SV VCF" (e.g. the COLO829 truth set) and a **Truth set** tab appears below
-the plot. It matches calls to truth junctions across the whole genome (or only the windows in view):
-- A call matches when both ends are on the same chromosomes and each end is within the
-  breakpoint tolerance (default 1 kb). SV type and end order are ignored, because callers label
-  the same junction differently (DEL vs BND). Insertions match insertions. Each call and each
-  truth event is used once, closest pairs first.
-- Calls follow the sidebar filters (PASS, min support, SV types, min length); the truth set uses
-  the same min length.
-- The tab shows matched / not in truth / missed counts, precision and recall, and a table.
-  For missed events, `offset_bp` is the distance to the nearest call on the same chromosomes
-  (up to 1 Mb), so you can see when the tolerance is just too tight. Click a row to zoom there.
-- "Not in truth" isn't always a false positive: truth sets miss low-VAF and complex events.
+---
 
-## Reading the plot
-- Arcs attach to the CN of the flank each breakend keeps. A DEL arc jumps *over*
-  the lost segment, a DUP arc sits *on* the gained segment, and a BND joins two windows.
-- Junctions whose partner is outside every window show as a dotted stub labelled `→ chrX:pos`.
-  Add that region as another window to see the arc.
-- Several regions (one per line) are laid side by side on one axis, like gTrack's multi-window view.
+## 🖱️ Navigating the Plot
 
-## Getting real outputs without a big machine
-wf-human-variation needs at least 16 CPUs / 32 GB RAM. Options:
-1. **Public data:** EPI2ME's demo set (HG002 + mods, small) and the ONT Open Data
-   datasets on AWS (`aws s3 ls --no-sign-request s3://ont-open-data/`).
-2. **Run it on an HPC/cluster:** `-profile singularity`, then copy back only the small
-   outputs (VCFs, regions.bed.gz, bedmethyl.gz). That's a few hundred MB, not the CRAM.
-3. **Run a subset:** `--bed` restricts SNP/SV calling to target regions. Extracting one
-   chromosome from a BAM first (`samtools view -b in.bam chr8`) makes a laptop run much lighter.
+- **Click to Zoom:** Click a junction (arc dot or stub), gene label, CN segment, coverage, or methylation point to zoom there. A junction opens both breakends (one window if within 3 Mb, otherwise two side-by-side). Clicking requires Streamlit >= 1.35.
+- **Controls:** Use **Back**, **Zoom out (3x)**, and **Reset** under the region box. Adjust the padding for click-zooms in the sidebar.
+- **Y Scale:** Toggle between **Linear**, **Square root**, or **Log2(CN+1)**. Non-linear scales keep CN 1–3 readable next to high-level amplicons.
+- **Coverage Scaling:** Coverage dots are scaled by the genome-wide median depth (autosomes, computed once), not the view median. You can set the depth manually for aneuploid tumours in the sidebar.
 
-## Tests
-`pytest -q` regenerates the synthetic data in a temp folder and checks the parsers, breakend
-orientation, CN attachment of arcs, methylation column handling and gene selection.
+---
+
+## 🔬 Advanced Features
+
+### Somatic (Tumour/Normal) Data
+
+- Outputs of `wf-somatic-variation` are recognized automatically.
+- Read support is pulled from `FORMAT` `DV` or `AD` (compatible with Severus and older nanomonsv).
+- Tumour and normal bedMethyl files are shown as two distinct methylation tracks.
+- **Tumour/Normal Depth Ratio:** With a matched normal, CN is estimated from the ratio, which removes coverage biases shared by both samples.
+
+Generate a synthetic somatic folder with:
+
+```bash
+python make_test_data.py somatic_data DEMO --somatic
+```
+
+### Whole-Chromosome Views
+
+- **Gene density mode:** When more than 300 genes are in view, only flagged genes are drawn, with a grey gene-density histogram underneath.
+- **Short events stay visible:** Arcs narrower than 0.6% of the view are widened around their midpoint so you don't miss focal events. Hover data and guide lines still point to the true breakpoints.
+- **Centromeres:** Provide a UCSC cytoband file and centromeres will be shaded red (`cen`) while heterochromatin is shaded grey.
+- **Arc Attachment:** If no CN segments are loaded, arc ends sit on the coverage-derived CN beside the breakpoint (median of 5 bins), not the baseline ploidy.
+
+### Truth Set Benchmarking
+
+- Provide a **Comparison SV VCF** (e.g., a GIAB or COLO829 truth set) in the sidebar to unlock the **Truth set** tab below the plot.
+- Matches calls to truth junctions genome-wide (or just the current view) using a custom breakpoint tolerance (default 1 kb).
+- Ignores SV type and end order (so a `DEL` call can match a `BND` truth record if the breakpoints match).
+- Calculates **Precision** and **Recall**, and displays a table of matched, missed, and false-positive events.
+- Click any row in the table to instantly zoom the main plot to that event.
+
+> **Note:** "Not in truth" isn't always a false positive; truth sets often miss low-VAF or complex events.
+
+---
+
+## 🖥️ Getting Real Outputs Without a Big Machine
+
+`wf-human-variation` requires at least 16 CPUs / 32 GB RAM. If you don't have access to a powerful server, you have options:
+
+- **Public Data:** Use EPI2ME's demo set (HG002 + mods) or the ONT Open Data datasets on AWS (`aws s3 ls --no-sign-request s3://ont-open-data/`).
+- **HPC/Cluster:** Run the pipeline with `-profile singularity`, then copy back only the small outputs (VCFs, `regions.bed.gz`, `bedmethyl.gz`). That's a few hundred MB, not the CRAM.
+- **Subset the BAM:** Run `samtools view -b in.bam chr8` first to extract a single chromosome. The pipeline will run much lighter on a laptop.
+
+---
+
+## 🧪 Testing
+
+Run the automated tests to verify the parsers, breakend orientation, CN attachment, methylation column handling, and truth-set matching:
+
+```bash
+pytest -q
+```
+
+*(This regenerates synthetic data in a temp folder and runs assertions against it.)*
+
+---
+
+## 📜 License
+
+This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
