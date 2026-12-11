@@ -217,3 +217,39 @@ def test_cn_axis_top_ignores_gap_rows():
     assert pts["cn_est"].isna().any()                        # gap rows are there
     top = T.cn_axis_top(pd.DataFrame(), pts, 2)
     assert np.isfinite(top) and 4.9 < top < 5.1
+
+
+def test_dense_gene_mode(data, wins):
+    g, e = T.read_genes(str(data / "genes.gtf.gz"))
+    g = T.prepare_genes(g)
+    lay = T.gene_layout(g, e, wins, [("chr8", 127_900_000)], set(), dense_threshold=10)
+    assert lay["dense"] and lay["n_genes"] > 10
+    assert [l["name"] for l in lay["labels"]] == ["PVT1"]    # only the flagged gene is drawn
+    cx, counts, bw = lay["density"]
+    assert counts.sum() == len(g[T.overlaps_any(g, wins)]) and bw > 0
+    assert not T.gene_layout(g, e, wins, [], set(), dense_threshold=1000)["dense"]
+
+
+def test_short_arcs_are_widened_but_keep_true_breakpoints():
+    import pandas as pd
+    w = T.parse_windows("chr1:1-249e6")
+    sv = pd.DataFrame([dict(chrom1="chr1", pos1=100_000_000, side1="L", chrom2="chr1",
+                            pos2=100_050_000, side2="R", svtype="DEL", svlen=50_000,
+                            support=10, id="d1", filter="PASS")])
+    a = T.junction_geometry(sv, w, None, 2, 2.5)["arcs"][0]
+    assert a["xs"][-1] - a["xs"][0] >= 0.006 * 249e6 * 0.99    # visible foot
+    t0, t1 = a["true_x"]
+    assert t1 - t0 == 50_000                                 # guide lines use the real ends
+
+
+def test_cytoband_shading(tmp_path):
+    p = tmp_path / "cytoBand.txt"
+    p.write_text("chr1\t121700000\t123400000\tp11.1\tacen\n"
+                 "chr1\t123400000\t125100000\tq11\tacen\n"
+                 "chr1\t125100000\t143200000\tq12\tgvar\n"
+                 "chr1\t143200000\t147500000\tq21.1\tgneg\n")
+    sh = T.cyto_shading(T.read_cytobands(str(p)), T.parse_windows("1:100e6-150e6"))
+    kinds = {d["stain"]: (d["x0"], d["x1"]) for d in sh}
+    assert kinds["acen"] == (21_700_000, 25_100_000)         # two acen bands merged
+    assert kinds["gvar"] == (25_100_000, 43_200_000)
+    assert len(sh) == 2

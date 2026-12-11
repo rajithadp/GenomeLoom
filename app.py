@@ -97,6 +97,7 @@ with st.sidebar:
     paths = {k: None for k in PATTERNS}
     paths["genes"] = None
     paths["truth"] = None
+    paths["cyto"] = None
 
     if mode == "Output folder":
         folder = st.text_input("wf-human-variation output folder", value="test_data")
@@ -119,6 +120,10 @@ with st.sidebar:
         gene_path = st.text_input("Gene annotation (GTF or BED12)", value=default_gtf,
                                   help="GENCODE 'basic' GTF recommended. Parsed once, then cached.")
         paths["genes"] = gene_path.strip() if gene_path.strip() and os.path.exists(gene_path.strip()) else None
+        default_cyto = next(iter(sorted(glob.glob(os.path.join(folder, "cytoBand*")))), "")
+        cyto_path = st.text_input("Cytobands (optional, UCSC cytoBand.txt.gz)", value=default_cyto,
+                                  help="Shades centromeres and heterochromatin, where reads can't map.")
+        paths["cyto"] = cyto_path.strip() if cyto_path.strip() and os.path.exists(cyto_path.strip()) else None
         alt_depth = st.text_input("Other depth file (optional bedGraph)", value="")
         if alt_depth.strip() and os.path.exists(alt_depth.strip()):
             paths["depth"] = alt_depth.strip()
@@ -144,6 +149,8 @@ with st.sidebar:
         paths["tumour"] = save_upload(st.file_uploader("bedMethyl tumour (optional)", type=["bed", "gz", "bedmethyl"]))
         paths["normal"] = save_upload(st.file_uploader("bedMethyl normal (optional)", type=["bed", "gz", "bedmethyl"]))
         paths["truth"] = save_upload(st.file_uploader("Comparison SV VCF (optional)", type=["vcf", "gz"]))
+        paths["cyto"] = save_upload(st.file_uploader("Cytobands (optional, UCSC cytoBand.txt.gz)",
+                                                     type=["txt", "gz"]))
 
     st.header("Windows")
     region_text = st.text_area(
@@ -188,6 +195,8 @@ with st.sidebar:
                                            "labelled and drawn in red.")
         label_limit = st.slider("Label all genes when fewer than", 10, 300, 80, 10)
         max_gene_rows = st.slider("Max gene rows", 1, 12, 5)
+        dense_threshold = st.number_input("Density mode above (genes in view)", 50, 5000, 300, step=50,
+                                          help="Wider views draw only flagged genes plus a gene-density strip.")
 
     with st.expander("Methylation", expanded=True):
         available = [lab for lab, k in METH_TRACKS if paths.get(k)]
@@ -224,6 +233,11 @@ def load_meth(key, region_text, mod_code, min_cov):
 @st.cache_data(show_spinner="Estimating genome-wide median depth (once)…")
 def load_median_depth(key):
     return T.genome_median_depth(key[0])
+
+
+@st.cache_data(show_spinner="Reading cytobands…")
+def load_cyto(key):
+    return T.read_cytobands(key[0])
 
 
 @st.cache_data(show_spinner="Parsing gene annotation (once)…")
@@ -357,7 +371,7 @@ if genes_all is not None:
             | T.breakpoint_hits(in_view, bps))
     gsel = in_view[keep]
     glay = T.gene_layout(gsel, exons_all, wins, bps, highlight,
-                         label_limit=label_limit, max_rows=max_gene_rows)
+                         label_limit=label_limit, max_rows=max_gene_rows, dense_threshold=dense_threshold)
     if glay["n_genes"] == 0:
         glay = None
 
@@ -366,7 +380,7 @@ if genes_all is not None:
 # ---------------------------------------------------------------------------
 panels = ["cn"] + (["genes"] if glay else []) + (["meth"] if meth else [])
 ROW = {p: i + 1 for i, p in enumerate(panels)}
-gene_h = 0.07 + 0.045 * (glay["n_rows"] if glay else 0)
+gene_h = 0.07 + 0.045 * ((glay["n_rows"] + (1.2 if glay["density"] is not None else 0)) if glay else 0)
 heights = {"cn": 0.6, "genes": gene_h, "meth": 0.28}
 n_rows = len(panels)
 fig = make_subplots(rows=n_rows, cols=1, shared_xaxes=True, vertical_spacing=0.035,
@@ -512,15 +526,38 @@ if glay:
                           "<br>breakpoint inside: %{customdata[3]}<br><i>click to zoom</i><extra></extra>",
         ), gr, [l["zoom"] for l in labs])
 
+# gene-density strip (dense mode): bars below the flagged genes
+if glay and glay["density"] is not None:
+    cx, counts, bw = glay["density"]
+    base = -glay["n_rows"] - 0.55
+    hmax = max(int(counts.max()), 1)
+    fig.add_trace(go.Bar(x=cx, y=0.9 * counts / hmax, base=base, width=bw, name="Gene density",
+                         marker=dict(color="rgba(91,103,112,0.55)", line_width=0), showlegend=False,
+                         customdata=counts, hovertemplate="%{customdata} genes in bin<extra></extra>"),
+                  row=ROW["genes"], col=1)
+
 # breakpoint guide lines through the lower panels (SV-linked gene / methylation changes)
 if len(panels) > 1:
     bps = []
     for a in geo["arcs"]:
-        bps += [a["xs"][0], a["xs"][-1]]
+        bps += list(a["true_x"])                 # true breakpoints, not the widened arc feet
     bps += [s["x"] for s in geo["stubs"]]
     for x in sorted(set(np.round(bps)))[:300]:
         for p in panels[1:]:
             fig.add_vline(x=x, line=dict(color="rgba(0,0,0,0.18)", width=1, dash="dot"), row=ROW[p], col=1)
+
+# centromeres / heterochromatin from cytobands
+if paths.get("cyto"):
+    try:
+        for c in T.cyto_shading(load_cyto(file_key(paths["cyto"])), wins):
+            cen = c["stain"] == "acen"
+            fig.add_vrect(x0=c["x0"], x1=c["x1"], line_width=0, layer="below", row="all", col=1,
+                          fillcolor="rgba(214,39,40,0.10)" if cen else "rgba(0,0,0,0.06)")
+            if cen:
+                fig.add_annotation(x=(c["x0"] + c["x1"]) / 2, y=0.99, xref="x", yref="y domain",
+                                   text="cen", showarrow=False, font=dict(size=9, color="#b03030"))
+    except Exception as e:
+        st.warning(f"Couldn't read cytobands: {e}")
 
 # window gaps + labels
 x_end = wins[-1].offset + wins[-1].width
@@ -542,9 +579,12 @@ if y_scale != "Linear" and has_cn:
 if meth:
     fig.update_yaxes(title_text="% methylated", range=[0, 100], row=ROW["meth"], col=1)
 if glay:
-    fig.update_yaxes(title_text="Genes", range=[-glay["n_rows"] + 0.5, 0.85], showticklabels=False,
+    y_lo = -glay["n_rows"] - 0.7 if glay["density"] is not None else -glay["n_rows"] + 0.5
+    fig.update_yaxes(title_text="Genes" + (" (flagged + density)" if glay["dense"] else ""),
+                     range=[y_lo, 0.85], showticklabels=False,
                      showgrid=False, zeroline=False, row=ROW["genes"], col=1)
-fig.update_layout(height=520 + (230 if meth else 0) + (int(60 + 34 * glay["n_rows"]) if glay else 0), margin=dict(l=60, r=20, t=50, b=50),
+fig.update_layout(height=520 + (230 if meth else 0)
+                  + (int(60 + 34 * (glay["n_rows"] + (1.2 if glay["density"] is not None else 0))) if glay else 0), margin=dict(l=60, r=20, t=50, b=50),
                   plot_bgcolor="white", hovermode="closest",
                   legend=dict(orientation="h", yanchor="bottom", y=1.04, x=0))
 

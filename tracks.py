@@ -597,7 +597,7 @@ def bezier(x0, y0, x1, y1, h, n=40):
 
 
 def junction_geometry(sv: pd.DataFrame, wins: list[Window], cn_segs: pd.DataFrame | None,
-                      y_default: float, arc_scale: float) -> dict:
+                      y_default: float, arc_scale: float, min_arc_frac: float = 0.006) -> dict:
     """
     Turn junctions into drawable pieces:
       arcs    - both ends visible: Bezier between the two attached CN levels
@@ -628,8 +628,17 @@ def junction_geometry(sv: pd.DataFrame, wins: list[Window], cn_segs: pd.DataFram
         if not np.isnan(x1) and not np.isnan(x2):
             span = abs(x2 - x1) / total
             h = arc_scale * (0.25 + 0.75 * np.sqrt(span))
+            # short events (a 50 kb DEL on a whole chromosome) would be a 1-pixel spike:
+            # widen the foot to min_arc_frac of the view, centred on the true midpoint.
+            # Hover / table still report the true breakpoints.
+            min_w = min_arc_frac * total
+            true_x = (x1, x2)
+            if abs(x2 - x1) < min_w:
+                m, sgn = (x1 + x2) / 2, (1 if x2 >= x1 else -1)
+                x1, x2 = m - sgn * min_w / 2, m + sgn * min_w / 2
             xs, ys = bezier(x1, y1, x2, y2, h)
-            arcs.append(dict(xs=xs, ys=ys, xm=xs[len(xs) // 2], ym=ys[len(ys) // 2], **base))
+            arcs.append(dict(xs=xs, ys=ys, xm=xs[len(xs) // 2], ym=ys[len(ys) // 2],
+                             true_x=true_x, **base))
         elif not np.isnan(x1) or not np.isnan(x2):
             x, y = (x1, y1) if not np.isnan(x1) else (x2, y2)
             other = base["b"] if not np.isnan(x1) else base["a"]
@@ -757,14 +766,19 @@ def prepare_genes(genes: pd.DataFrame) -> pd.DataFrame:
 
 def gene_layout(genes: pd.DataFrame, exons: pd.DataFrame, wins: list[Window],
                 breakpoints: list[tuple[str, float]], highlight: set[str],
-                label_limit: int = 60, max_rows: int = 6, plot_px: int = 1200) -> dict:
+                label_limit: int = 60, max_rows: int = 6, plot_px: int = 1200,
+                dense_threshold: int = 300, density_bins: int = 300) -> dict:
     """
     Pack genes into rows (gTrack/IGV 'expanded' style) so bodies + labels don't overlap.
     Genes containing a breakpoint, or listed in `highlight`, are flagged and always labelled.
-    Returns segments (None-separated) for introns/exons per group, label positions, n_rows.
+    Dense mode: with more than `dense_threshold` genes in view (whole chromosomes), only the
+    flagged genes are drawn, plus a gene-density strip (genes per bin) for the rest.
+    Returns segments (None-separated) for introns/exons per group, label positions, n_rows,
+    and density = (bin centres, counts, bin width) or None.
     """
     empty = dict(intron={"normal": ([], []), "hit": ([], [])},
-                 exon={"normal": ([], []), "hit": ([], [])}, labels=[], n_rows=1, n_genes=0)
+                 exon={"normal": ([], []), "hit": ([], [])}, labels=[], n_rows=1, n_genes=0,
+                 dense=False, density=None)
     if genes is None or genes.empty:
         return empty
     g = genes[overlaps_any(genes, wins)].copy()
@@ -789,6 +803,15 @@ def gene_layout(genes: pd.DataFrame, exons: pd.DataFrame, wins: list[Window],
             pieces.append(dict(name=r.name, tx=r.tx_id, strand=r.strand, type=r.type,
                                x0=w.offset + a - w.start, x1=w.offset + b - w.start,
                                w=w, gs=r.start, ge=r.end, chrom=r.chrom, hit=flag, bp=is_hit))
+    n_genes = len({p["name"] for p in pieces})
+    density = None
+    dense = n_genes > dense_threshold
+    if dense:
+        mids = np.array([(p["x0"] + p["x1"]) / 2 for p in pieces])
+        edges = np.linspace(0, total, density_bins + 1)
+        counts = np.histogram(mids, bins=edges)[0]
+        density = ((edges[:-1] + edges[1:]) / 2, counts, edges[1] - edges[0])
+        pieces = [p for p in pieces if p["hit"]]
     show_all_labels = len({p["name"] for p in pieces}) <= label_limit
     pieces.sort(key=lambda p: (not p["hit"], p["x0"]))   # flagged genes get the top rows first
 
@@ -818,7 +841,7 @@ def gene_layout(genes: pd.DataFrame, exons: pd.DataFrame, wins: list[Window],
     ex_by_tx = {k: v for k, v in ex_sub.groupby("tx_id")} if not ex_sub.empty else {}
     out = dict(intron={"normal": ([], []), "hit": ([], [])},
                exon={"normal": ([], []), "hit": ([], [])}, labels=[], n_rows=max(1, len(row_end)),
-               n_genes=len({p["name"] for p in pieces}))
+               n_genes=n_genes, dense=dense, density=density)
     for p in pieces:
         grp = "hit" if p["bp"] else "normal"      # red = contains a breakpoint
         y = -p["row"]
@@ -846,3 +869,38 @@ def gene_layout(genes: pd.DataFrame, exons: pd.DataFrame, wins: list[Window],
                                       zoom=f"{p['chrom']}:{max(0, int(p['gs'] - 0.5 * (p['ge'] - p['gs']) - 5000)):,}-"
                                            f"{int(p['ge'] + 0.5 * (p['ge'] - p['gs']) + 5000):,}"))
     return out
+
+
+
+# ---------------------------------------------------------------------------
+# Cytobands (UCSC cytoBand.txt.gz): centromeres + heterochromatin shading
+# ---------------------------------------------------------------------------
+def read_cytobands(path: str) -> pd.DataFrame:
+    """UCSC cytoBand file: chrom start end band gieStain."""
+    df = pd.read_csv(_open_text(path), sep="\t", header=None, comment="#",
+                     names=["chrom", "start", "end", "band", "stain"])
+    return df.assign(key=df["chrom"].map(norm_chrom))
+
+
+def cyto_shading(cyto: pd.DataFrame, wins: list[Window],
+                 stains=("acen", "gvar", "stalk")) -> list[dict]:
+    """Shaded spans (in concatenated x) for centromeres (acen) and heterochromatin (gvar, stalk)."""
+    out = []
+    if cyto is None or cyto.empty:
+        return out
+    c = cyto[cyto["stain"].isin(stains)]
+    for w in wins:
+        sub = c[(c["key"] == w.key) & (c["end"] > w.start) & (c["start"] < w.end)]
+        for r in sub.itertuples(index=False):
+            a, b = max(r.start, w.start), min(r.end, w.end)
+            out.append(dict(x0=w.offset + a - w.start, x1=w.offset + b - w.start,
+                            stain=r.stain, band=f"{r.chrom}{r.band}"))
+    # merge touching spans of the same kind (the two acen bands p11.1 / q11.1)
+    out.sort(key=lambda d: (d["stain"] == "acen", d["x0"]))
+    merged = []
+    for d in out:
+        if merged and merged[-1]["stain"] == d["stain"] and d["x0"] <= merged[-1]["x1"] + 1:
+            merged[-1]["x1"] = max(merged[-1]["x1"], d["x1"])
+        else:
+            merged.append(dict(d))
+    return merged

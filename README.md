@@ -49,6 +49,15 @@ coverage biases shared by both samples. A truth set or second caller can be over
 dashed arcs ("Comparison SV VCF").
 `python make_test_data.py somatic_data DEMO --somatic` writes a synthetic somatic folder.
 
+## Whole-chromosome views
+- **Gene density mode:** with more than 300 genes in view (adjustable under Genes), only flagged
+  genes are drawn, with a grey gene-density strip underneath.
+- **Short events stay visible:** arcs narrower than 0.6% of the view are widened around their
+  midpoint. Hover, the junction table and the dotted guide lines still use the true breakpoints.
+- **Centromeres / heterochromatin:** give a UCSC cytoband file (hg38:
+  `https://hgdownload.soe.ucsc.edu/goldenPath/hg38/database/cytoBand.txt.gz`) and centromeres are
+  shaded red ("cen") and heterochromatin grey. Any `cytoBand*` file in the data folder is picked up.
+
 ## Reading the plot
 - Arcs attach to the CN of the flank each breakend keeps. A DEL arc jumps *over*
   the lost segment, a DUP arc sits *on* the gained segment, and a BND joins two windows.
