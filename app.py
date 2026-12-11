@@ -324,7 +324,14 @@ for label, k in METH_TRACKS:
         m = load_meth(file_key(paths[k]), region_text, mod_code, min_cov)
         if not m.empty:
             meth[label] = T.rebin(m, wins, "pct", n_bins=meth_bins, weight_col="valid_cov")
-
+# tell the user when the coverage is too coarse for the window (e.g. 50 kb bins, 100 kb view)
+if not depth.empty:
+    bin_bp = float((depth["end"] - depth["start"]).median())
+    sparse = [w for w in wins if w.width / bin_bp < 12]
+    if sparse:
+        st.caption(f"ℹ️ Coverage bins are {bin_bp/1e3:,.0f} kb, so {sparse[0].label()} holds only "
+                   f"~{sparse[0].width / bin_bp:.0f} bins. Copy-number changes smaller than a few bins "
+                   "won't show; finer bins need mosdepth re-run on the BAM (e.g. --by 1000).")
 # --- y range / scale for the CN panel ---
 TF = {"Linear": lambda v: np.asarray(v, dtype=float),
       "Square root": lambda v: np.sqrt(np.maximum(np.asarray(v, dtype=float), 0)),
