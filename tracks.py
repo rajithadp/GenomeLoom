@@ -87,6 +87,11 @@ def parse_windows(text: str, gap_frac: float = 0.04) -> list[Window]:
     return wins
 
 
+def padded_regions(wins: list[Window], pad: int) -> str:
+    """Region text with every window widened by `pad` bp on both sides."""
+    return "\n".join(f"{w.chrom}:{max(0, w.start - pad)}-{w.end + pad}" for w in wins)
+
+
 def to_global(wins: list[Window], chrom: str, pos) -> np.ndarray:
     """Genomic position(s) -> concatenated x coordinate. NaN if outside every window."""
     pos = np.asarray(pos, dtype=float)
@@ -587,6 +592,40 @@ def zoom_windows(wins: list[Window], factor: float) -> str:
     return "\n".join(out)
 
 
+class CoverageCN:
+    """
+    Flank-side CN from binned coverage, for when there are no CN segments to attach arcs to.
+    Median of the k (default 5) bins just left ('L') or just right ('R') of a breakpoint, so a deletion
+    on a gained arm starts at the arm's level instead of the genome baseline.
+    """
+    def __init__(self, cov: pd.DataFrame, k: int = 5, max_gap: float = 2e6):
+        self.k, self.max_gap, self.by = k, max_gap, {}
+        if cov is None or cov.empty:
+            return
+        c = cov.dropna(subset=["cn_est"])
+        for key, d in c.groupby(c["chrom"].map(norm_chrom)):
+            d = d.sort_values("start")
+            self.by[key] = (d["start"].to_numpy(), d["end"].to_numpy(), d["cn_est"].to_numpy())
+
+    def __call__(self, chrom, pos, side, default):
+        t = self.by.get(norm_chrom(chrom))
+        if t is None:
+            return default
+        st_, en, cn = t
+        if side == "L":
+            i = np.searchsorted(en, pos, side="right")
+            sel = slice(max(0, i - self.k), i)
+            if i == 0 or pos - en[i - 1] > self.max_gap:
+                return default
+        else:
+            i = np.searchsorted(st_, pos, side="left")
+            sel = slice(i, i + self.k)
+            if i >= len(st_) or st_[i] - pos > self.max_gap:
+                return default
+        v = cn[sel]
+        return float(np.median(v)) if v.size else default
+
+
 def bezier(x0, y0, x1, y1, h, n=40):
     """Quadratic Bezier arc from (x0,y0) to (x1,y1) peaking ~h above the higher end."""
     t = np.linspace(0, 1, n)
@@ -597,7 +636,8 @@ def bezier(x0, y0, x1, y1, h, n=40):
 
 
 def junction_geometry(sv: pd.DataFrame, wins: list[Window], cn_segs: pd.DataFrame | None,
-                      y_default: float, arc_scale: float, min_arc_frac: float = 0.006) -> dict:
+                      y_default: float, arc_scale: float, min_arc_frac: float = 0.006,
+                      cov: pd.DataFrame | None = None) -> dict:
     """
     Turn junctions into drawable pieces:
       arcs    - both ends visible: Bezier between the two attached CN levels
@@ -610,17 +650,27 @@ def junction_geometry(sv: pd.DataFrame, wins: list[Window], cn_segs: pd.DataFram
     if sv is None or sv.empty:
         return dict(arcs=arcs, stubs=stubs, ins=ins)
 
+    # where arc ends attach: CN segments if we have them, else flank coverage, else baseline
+    if cn_segs is not None and not cn_segs.empty:
+        def y_at(c, p, side, d):
+            return cn_at(cn_segs, c, p, side, d)
+    elif cov is not None and not cov.empty:
+        y_at = CoverageCN(cov)
+    else:
+        def y_at(c, p, side, d):
+            return d
+
     for r in sv.itertuples(index=False):
         x1 = to_global(wins, r.chrom1, [r.pos1])[0]
         if r.chrom2 is None or (isinstance(r.chrom2, float) and np.isnan(r.chrom2)):
             if not np.isnan(x1):
-                y = cn_at(cn_segs, r.chrom1, r.pos1, "L", y_default)
+                y = y_at(r.chrom1, r.pos1, "L", y_default)
                 ins.append(dict(x=x1, y=y, svtype=r.svtype, id=r.id, chrom=r.chrom1,
                                 pos=r.pos1, svlen=r.svlen, support=r.support))
             continue
         x2 = to_global(wins, r.chrom2, [r.pos2])[0]
-        y1 = cn_at(cn_segs, r.chrom1, r.pos1, r.side1, y_default)
-        y2 = cn_at(cn_segs, r.chrom2, r.pos2, r.side2, y_default)
+        y1 = y_at(r.chrom1, r.pos1, r.side1, y_default)
+        y2 = y_at(r.chrom2, r.pos2, r.side2, y_default)
         base = dict(svtype=r.svtype, id=r.id, support=r.support, svlen=r.svlen,
                     c1=r.chrom1, p1=int(r.pos1), c2=r.chrom2, p2=int(r.pos2),
                     a=f"{r.chrom1}:{int(r.pos1):,} ({r.side1})",

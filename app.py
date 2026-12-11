@@ -289,18 +289,28 @@ if not sv.empty:
 
 cn_raw = load_cn(file_key(paths["cnv"]), region_text) if paths["cnv"] else pd.DataFrame()
 
-depth = load_depth(file_key(paths["depth"]), region_text) if paths["depth"] else pd.DataFrame()
-cov_pts = pd.DataFrame()
-if not depth.empty:
+def coverage_cn(text: str) -> pd.DataFrame:
+    """Depth bins inside the regions in `text`, with a coverage-derived CN estimate (cn_est)."""
+    d = load_depth(file_key(paths["depth"]), text) if paths["depth"] else pd.DataFrame()
+    if d.empty:
+        return d
     dd = diploid_depth or load_median_depth(file_key(paths["depth"]))
     if not np.isfinite(dd) or dd <= 0:              # e.g. no autosomes in the file
-        dd = float(depth["depth"].median())
-    depth = depth.assign(cn_est=ploidy * depth["depth"] / dd)
+        dd = float(d["depth"].median())
+    d = d.assign(cn_est=ploidy * d["depth"] / dd)
     if use_ratio and paths.get("depth_normal"):
-        dn = load_depth(file_key(paths["depth_normal"]), region_text)
+        dn = load_depth(file_key(paths["depth_normal"]), text)
         med_n = load_median_depth(file_key(paths["depth_normal"]))
         if not dn.empty and np.isfinite(med_n) and med_n > 0:
-            depth = T.tumour_normal_cn(depth, dn, dd, med_n, ploidy)
+            d = T.tumour_normal_cn(d, dn, dd, med_n, ploidy)
+    return d
+
+
+depth = coverage_cn(region_text)
+# a padded copy for arc-end lookups: a zoomed window may hold only one flank bin
+depth_flank = coverage_cn(T.padded_regions(wins, 1_000_000)) if not depth.empty else depth
+cov_pts = pd.DataFrame()
+if not depth.empty:
     cov_pts = T.rebin(depth, wins, "cn_est", n_bins=n_bins)
     cn_raw = T.refine_cn_from_depth(cn_raw, depth)    # caller gave no CN -> use coverage
 cn_segs = T.fill_baseline(cn_raw, wins, ploidy) if paths["cnv"] else pd.DataFrame()
@@ -334,7 +344,10 @@ ymax_cn = cn_cap if cn_cap > 0 else None
 ymax = tf1(ymax_cn) if ymax_cn else tf1(cn_top) + 2.2 * arc_t
 cn_plot = cn_segs.assign(cn=TF(cn_segs["cn"])) if not cn_segs.empty else None
 
-geo = T.junction_geometry(sv, wins, cn_plot, tf1(y_default), arc_t)
+cov_plot = None
+if not depth_flank.empty and "cn_est" in depth_flank:
+    cov_plot = depth_flank[["chrom", "start", "end"]].assign(cn_est=TF(depth_flank["cn_est"]))
+geo = T.junction_geometry(sv, wins, cn_plot, tf1(y_default), arc_t, cov=cov_plot)
 
 n_junc = len(geo["arcs"]) + len(geo["stubs"])
 if n_junc > max_junctions:
@@ -350,7 +363,7 @@ truth_geo = None
 if paths.get("truth"):
     tsv = load_sv(file_key(paths["truth"]), False, 0)
     if not tsv.empty:
-        truth_geo = T.junction_geometry(tsv, wins, cn_plot, tf1(y_default), arc_t * 1.15)
+        truth_geo = T.junction_geometry(tsv, wins, cn_plot, tf1(y_default), arc_t * 1.15, cov=cov_plot)
 
 genes_all, exons_all, glay = None, None, None
 if paths["genes"]:
@@ -584,9 +597,9 @@ if glay:
                      range=[y_lo, 0.85], showticklabels=False,
                      showgrid=False, zeroline=False, row=ROW["genes"], col=1)
 fig.update_layout(height=520 + (230 if meth else 0)
-                  + (int(60 + 34 * (glay["n_rows"] + (1.2 if glay["density"] is not None else 0))) if glay else 0), margin=dict(l=60, r=20, t=50, b=50),
+                  + (int(60 + 34 * (glay["n_rows"] + (1.2 if glay["density"] is not None else 0))) if glay else 0), margin=dict(l=60, r=20, t=95, b=50),
                   plot_bgcolor="white", hovermode="closest",
-                  legend=dict(orientation="h", yanchor="bottom", y=1.04, x=0))
+                  legend=dict(orientation="h", yanchor="bottom", y=1.07, x=0))
 
 # Jump-to box: works on any Streamlit version
 jump_opts = {}
