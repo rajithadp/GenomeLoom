@@ -84,7 +84,7 @@ GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.
 | **Junction arcs** | `{alias}.wf_sv.vcf.gz` (Sniffles2; BND partners parsed from ALT) or `{alias}.wf-somatic-sv.vcf.gz` |
 | **CN segments** | `{alias}.wf_cnv.vcf.gz` (Spectre) or any BED (`chrom start end cn`, e.g., QDNAseq or custom caller) |
 | **Coverage dots** | `{alias}.regions.bed.gz` (`mosdepth`), converted to estimated CN |
-| **Methylation** | `{alias}.wf_mods.bedmethyl.gz` (use `.1.` / `.2.` for HP1/HP2 phased data) |
+| **Methylation** | `{alias}.wf_mods.bedmethyl.gz` (use `.1.` / `.2.` for HP1/HP2 phased data; `.ungrouped.` = reads without a haplotype, shown as "Unphased") |
 | **Genes** | GTF (GENCODE "basic" recommended) or BED12; any `*.gtf*` in the folder is picked up |
 | **Cytobands** | UCSC `cytoBand.txt.gz` (e.g., `hg38`) |
 

@@ -24,7 +24,7 @@ st.set_page_config(page_title="GenomeLoom", page_icon="🧬", layout="wide")
 
 SV_COLORS = {"DEL": "#d62728", "DUP": "#1f77b4", "INV": "#ff7f0e",
              "BND": "#9467bd", "INS": "#2ca02c", "UNK": "#7f7f7f"}
-HP_COLORS = {"Aggregate": "#444444", "HP1": "#e377c2", "HP2": "#17becf",
+HP_COLORS = {"Aggregate": "#444444", "Unphased": "#8c8c8c", "HP1": "#e377c2", "HP2": "#17becf",
              "Tumour": "#e6550d", "Normal": "#3182bd"}
 CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "genomeloom")
 
@@ -36,12 +36,13 @@ PATTERNS = {
     "depth": ["{a}.regions.bed.gz", "{a}_tumor.regions.bed.gz", "{a}/qc/coverage/{a}_tumor.regions.bed.gz"],
     "depth_normal": ["{a}_normal.regions.bed.gz", "{a}/qc/coverage/{a}_normal.regions.bed.gz"],
     "meth":  ["{a}.wf_mods.bedmethyl.gz"],
+    "unphased": ["{a}.wf_mods.ungrouped.bedmethyl.gz"],
     "hp1":   ["{a}.wf_mods.1.bedmethyl.gz"],
     "hp2":   ["{a}.wf_mods.2.bedmethyl.gz"],
     "tumour": ["{a}.wf-somatic-mod.tumor.bedmethyl.gz"],
     "normal": ["{a}.wf-somatic-mod.normal.bedmethyl.gz"],
 }
-METH_TRACKS = [("Aggregate", "meth"), ("HP1", "hp1"), ("HP2", "hp2"), ("Tumour", "tumour"), ("Normal", "normal")]
+METH_TRACKS = [("Aggregate", "meth"), ("Unphased", "unphased"), ("HP1", "hp1"), ("HP2", "hp2"), ("Tumour", "tumour"), ("Normal", "normal")]
 ALIAS_RE = re.compile(r"^(.+?)(?:\.wf_|\.wf-somatic|_tumor\.regions|\.regions\.bed)")
 
 
@@ -141,6 +142,8 @@ with st.sidebar:
         paths["depth"] = save_upload(st.file_uploader("Depth: regions.bed.gz / bedGraph",
                                                       type=["bed", "gz", "bedgraph"]))
         paths["meth"] = save_upload(st.file_uploader("bedMethyl (aggregate)", type=["bed", "gz", "bedmethyl"]))
+        paths["unphased"] = save_upload(st.file_uploader("bedMethyl unphased / ungrouped (optional)",
+                                                         type=["bed", "gz", "bedmethyl"]))
         paths["hp1"] = save_upload(st.file_uploader("bedMethyl HP1 (optional)", type=["bed", "gz", "bedmethyl"]))
         paths["hp2"] = save_upload(st.file_uploader("bedMethyl HP2 (optional)", type=["bed", "gz", "bedmethyl"]))
         paths["genes"] = save_upload(st.file_uploader("Gene annotation (GTF / BED12)", type=["gtf", "gz", "bed"]))
@@ -200,7 +203,7 @@ with st.sidebar:
 
     with st.expander("Methylation", expanded=True):
         available = [lab for lab, k in METH_TRACKS if paths.get(k)]
-        preferred = [lab for lab in available if lab in ("HP1", "HP2", "Tumour", "Normal")] or available
+        preferred = [lab for lab in available if lab in ("HP1", "HP2", "Unphased", "Tumour", "Normal")] or available
         meth_tracks = st.multiselect("Tracks", [lab for lab, _ in METH_TRACKS], default=preferred)
         mod_code = st.selectbox("Modification", ["m", "h"], format_func={"m": "5mC", "h": "5hmC"}.get)
         min_cov = st.number_input("Min valid coverage per CpG", 1, 200, 5)
@@ -333,10 +336,11 @@ for label, k in METH_TRACKS:
             meth[label] = T.rebin(m, wins, "pct", n_bins=meth_bins, weight_col="valid_cov",
                                   break_gap=4)       # no line across stretches without CpG data
 
-if {"HP1", "HP2"} & set(meth) and paths.get("meth") and "Aggregate" not in meth_tracks:
+if ({"HP1", "HP2"} & set(meth) and (paths.get("meth") or paths.get("unphased"))
+        and not {"Aggregate", "Unphased"} & set(meth_tracks)):
     st.caption("ℹ️ HP1 / HP2 only hold reads that carry a haplotype tag. Stretches the caller couldn't "
                "phase (e.g. no heterozygous SNVs, loss of heterozygosity) are empty there; add the "
-               "Aggregate track under Methylation to see them.")
+               "Aggregate (or Unphased) track under Methylation to see them.")
 
 # tell the user when the coverage is too coarse for the window (e.g. 50 kb bins, 100 kb view)
 if not depth.empty:
