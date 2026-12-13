@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "genomeloom"
-version = "0.1.0"
+version = "0.2.0"
 description = "A gTrack-style viewer for Oxford Nanopore wf-human-variation and wf-somatic-variation outputs: copy number, SV junctions, genes and phased methylation."
 readme = "README.md"
 requires-python = ">=3.10"

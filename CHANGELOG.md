@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0 (2026-12-13)
 
 - GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.
 
@@ -15,3 +15,4 @@ First tagged release.
 - Haplotype-resolved methylation: HP1, HP2, unphased, tumour and normal tracks, plus an HP1 − HP2 difference track. Tested on public HG002 data (allele-specific methylation at the KCNQ1OT1 imprinting control region).
 - Arc ends attach to local coverage copy number when no CN segments are loaded; methylation lines break across stretches without data; the top panel is hidden when it has nothing to show.
 - Tabix-indexed bedMethyl files are queried by region when `pysam` is installed.
+
