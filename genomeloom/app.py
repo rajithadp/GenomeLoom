@@ -1,7 +1,7 @@
 """
 GenomeLoom - gTrack-style viewer for wf-human-variation outputs.
 
-    streamlit run app.py
+    genomeloom
 
 Point it at a wf-human-variation output folder (recommended: no upload limit,
 low memory, files are streamed and filtered to the windows you ask for), or
@@ -18,7 +18,12 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
-import tracks as T
+try:
+    from genomeloom import tracks as T
+except ImportError:                      # started straight from a source checkout (not installed)
+    import sys
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from genomeloom import tracks as T
 
 st.set_page_config(page_title="GenomeLoom", page_icon="🧬", layout="wide")
 
@@ -286,7 +291,7 @@ if reset_clicked:
 
 if not any(paths.values()):
     st.info("Choose an output folder or upload files in the sidebar. "
-            "No data yet? Run `python make_test_data.py` to make a demo folder.")
+            "No data yet? Run `genomeloom-demo` to make a demo folder.")
     st.stop()
 
 # --- load ---

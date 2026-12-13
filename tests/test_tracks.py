@@ -9,14 +9,14 @@ import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-import tracks as T  # noqa: E402
+from genomeloom import tracks as T  # noqa: E402
 
 
 @pytest.fixture(scope="session")
 def data(tmp_path_factory):
     d = tmp_path_factory.mktemp("data")
-    subprocess.run([sys.executable, str(ROOT / "make_test_data.py"), str(d), "S"], check=True,
-                   capture_output=True)
+    subprocess.run([sys.executable, "-m", "genomeloom.make_test_data", str(d), "S"], check=True,
+                   capture_output=True, cwd=ROOT)
     return d
 
 
@@ -133,8 +133,8 @@ def test_cn_refined_from_depth(data, wins):
 @pytest.fixture(scope="session")
 def somatic(tmp_path_factory):
     d = tmp_path_factory.mktemp("somatic")
-    subprocess.run([sys.executable, str(ROOT / "make_test_data.py"), str(d), "C", "--somatic"],
-                   check=True, capture_output=True)
+    subprocess.run([sys.executable, "-m", "genomeloom.make_test_data", str(d), "C", "--somatic"],
+                   check=True, capture_output=True, cwd=ROOT)
     return d
 
 

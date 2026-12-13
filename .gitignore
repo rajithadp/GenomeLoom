@@ -27,3 +27,8 @@ colo829_chr11/
 *.fa.fai
 *.bed
 *.pdf
+
+# packaging
+build/
+dist/
+*.egg-info/

@@ -1,5 +1,5 @@
 """
-make_test_data.py - write small, realistic fake wf-human-variation outputs so the
+genomeloom-demo - write small, realistic fake wf-human-variation outputs so the
 viewer can be developed on a laptop without running the pipeline.
 
 Planted events (hg38-like coordinates):
@@ -9,7 +9,7 @@ Planted events (hg38-like coordinates):
   * chr8 ~127.73 Mb        promoter CpG island, hypomethylated only on haplotype 1
   * an inversion, some insertions and a few low-support / non-PASS calls
 
-Usage:  python make_test_data.py [outdir] [alias] [--somatic]
+Usage:  genomeloom-demo [outdir] [alias] [--somatic]     (or: python -m genomeloom.make_test_data ...)
         --somatic also writes wf-somatic-variation style files (Severus SV VCF with tumour and
         normal columns, tumour/normal mosdepth and bedMethyl) under the same alias.
 """

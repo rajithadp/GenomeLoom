@@ -17,33 +17,29 @@ You do not need to program. You need to type a few commands in a terminal, and t
 
 ## Install it
 
-Install takes about five minutes with conda. If you do not have conda yet, install Miniconda first. Then open a terminal and run:
+GenomeLoom is a Python package, and installing it takes about five minutes. Use Python 3.10 or newer. Open a terminal and run:
 
 ```bash
-git clone https://github.com/rajithadp/GenomeLoom.git
-cd GenomeLoom
-conda env create -f environment.yml
-conda activate genomeloom
+python -m venv venv
+source venv/bin/activate      # on Windows: venv\Scripts\activate
+pip install "git+https://github.com/rajithadp/GenomeLoom.git"
+pip install pysam             # optional, see below
 ```
 
-The environment installs Python 3.11, Streamlit, Plotly, pandas, numpy, pytest, and the optional pysam and htslib. Pysam and htslib make region lookups in large methylation files fast, which you will want later.
+Pysam makes region lookups in large methylation files fast, which you will want later. If you prefer conda, clone the repository, then run `conda env create -f environment.yml` and `conda activate genomeloom` inside the cloned folder. That environment also holds `htslib`, which provides the `tabix` command used later in this guide.
 
-To check that everything works, run the tests. All of them should pass.
-
-```bash
-pytest -q
-```
+To check the installation, run `genomeloom --version`. It should print the version number.
 
 ## Try it on demo data
 
 The repository can make a small fake dataset that has every kind of file: an amplicon, a deletion, a translocation and one haplotype with low methylation. It is only for learning the interface.
 
 ```bash
-python make_test_data.py test_data SAMPLE
-streamlit run app.py
+genomeloom-demo test_data SAMPLE
+genomeloom
 ```
 
-Your browser opens at `http://localhost:8501`. If it does not, copy that address into the browser yourself. Always start the app from the `GenomeLoom` folder, because folder names in the sidebar are relative to where you started it.
+Your browser opens at `http://localhost:8501`. If it does not, copy that address into the browser yourself. Folder names in the sidebar are relative to the folder you ran `genomeloom` from, so start it from the folder that contains your data folders.
 
 ## Get real data
 
@@ -124,7 +120,7 @@ Copy number here is estimated, not measured. It is the depth in each bin divided
 
 The quickest way to explore is to click what interests you. Hover first: every arc, gene, bar and dot shows a tooltip with its position and values.
 
-- **Click an arc's dot, a gene label, a copy-number bar, a coverage dot or a methylation point** to zoom there. Clicking an SV opens both of its ends: one window if they are less than 3 Mb apart, otherwise two windows side by side. Clicking needs Streamlit 1.35 or newer, which the environment file installs.
+- **Click an arc's dot, a gene label, a copy-number bar, a coverage dot or a methylation point** to zoom there. Clicking an SV opens both of its ends: one window if they are less than 3 Mb apart, otherwise two windows side by side. Clicking needs Streamlit 1.35 or newer, which GenomeLoom installs.
 - **"Zoom to a junction or flagged gene"** is a drop-down above the plot. Pick an entry to jump to it. It also works if clicking does not.
 - **Back, Zoom out and Reset** are the three buttons under the region box in the sidebar. Back returns to the previous view. Zoom out makes the view three times wider. Reset returns to the starting regions.
 - **"Zoom padding around a click"** sets how much extra sequence a click includes. The default is 50,000 bp.
@@ -177,7 +173,7 @@ A whole-genome bedMethyl file is about 600 MB. Without an index, the app reads t
 tabix -p bed SAMPLE.wf_mods.1.bedmethyl.gz
 ```
 
-This needs `tabix` and the Python package `pysam`, both in the environment file. If `tabix` says the file is not BGZF, convert it first: `zcat f.gz | bgzip > tmp.gz && mv tmp.gz f.gz`.
+This needs `tabix` and the Python package `pysam`, both available with pip (`pysam`) or conda (`htslib`, `pysam`). If `tabix` says the file is not BGZF, convert it first: `zcat f.gz | bgzip > tmp.gz && mv tmp.gz f.gz`.
 
 ### No methylation files? Make them from a CRAM
 
@@ -237,8 +233,8 @@ On COLO829 with PASS only and at least 5 supporting reads, 41 calls matched, 12 
 
 | What you see | Likely cause | What to do |
 | --- | --- | --- |
-| "No wf-human-variation / wf-somatic-variation outputs in that folder" | The app was started from another folder, or the files are named differently | Stop the app, `cd` to the `GenomeLoom` folder, start it again, and check the names against the table in "Get real data" |
-| `ModuleNotFoundError` when starting | The conda environment is not active | Run `conda activate genomeloom` |
+| "No wf-human-variation / wf-somatic-variation outputs in that folder" | The app was started from another folder, or the files are named differently | Stop the app, `cd` to the folder that contains your data folder, start it again, and check the names against the table in "Get real data" |
+| `ModuleNotFoundError` when starting | The environment you installed GenomeLoom into is not active | Activate it (`source venv/bin/activate` or `conda activate genomeloom`) |
 | A track you expected is missing | Its file name was not recognised | Read the "Found:" line in the sidebar and the Files tab under the plot |
 | Normal regions sit at the wrong copy number | Baseline ploidy is wrong for this sample | Change "Baseline ploidy" under Copy number, for example to 3 for COLO829 |
 | Few coverage dots, and a note about 50 kb bins | The depth file has coarse bins, so a small window holds very few | Zoom out, or make finer depth bins with `mosdepth --by 1000` |
@@ -248,7 +244,7 @@ On COLO829 with PASS only and at least 5 supporting reads, 41 calls matched, 12 
 | The first load of a methylation file takes minutes | The file has no index | Run `tabix -p bed file.gz` once |
 | A whole chromosome shows few genes | More than 300 genes are in view, so the app shows only flagged genes and a gene-density strip | Zoom in, or raise "Density mode above" |
 | Too many arcs to read | Many calls pass the filters | Raise "Min supporting reads", or lower "Max junctions drawn" |
-| A setting you changed in the code has no effect | The app is still running the old code | Press Ctrl+C in the terminal and start `streamlit run app.py` again. Reloading the browser is not enough. |
+| A setting you changed in the code has no effect | The app is still running the old code | Press Ctrl+C in the terminal and start `genomeloom` again. Reloading the browser is not enough. |
 | A truth set matches nothing | Wrong genome build, or tolerance too small | Check that both files use hg38 and raise the tolerance |
 
 If none of this helps, the Files tab shows exactly which files were read, which is the first thing to send when you ask for help.

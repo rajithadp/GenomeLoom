@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.
+
 ## 0.1.0 (2026-12-13)
 
 First tagged release.

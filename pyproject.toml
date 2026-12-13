@@ -1,0 +1,48 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "genomeloom"
+version = "0.1.0"
+description = "A gTrack-style viewer for Oxford Nanopore wf-human-variation and wf-somatic-variation outputs: copy number, SV junctions, genes and phased methylation."
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Rajitha Don" }]
+keywords = ["nanopore", "structural variants", "copy number", "methylation", "genome browser", "streamlit"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Bio-Informatics",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+]
+dependencies = [
+    "streamlit>=1.35",
+    "plotly>=5.18",
+    "pandas>=2.0",
+    "numpy",
+]
+
+[project.optional-dependencies]
+tabix = ["pysam"]            # fast region lookups in tabix-indexed bedMethyl files
+dev = ["pytest"]
+
+[project.scripts]
+genomeloom = "genomeloom.cli:main"
+genomeloom-demo = "genomeloom.demo:main"
+
+[project.urls]
+Homepage = "https://github.com/rajithadp/GenomeLoom"
+Issues = "https://github.com/rajithadp/GenomeLoom/issues"
+Changelog = "https://github.com/rajithadp/GenomeLoom/blob/main/CHANGELOG.md"
+
+[tool.setuptools]
+packages = ["genomeloom"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

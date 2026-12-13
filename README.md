@@ -8,15 +8,15 @@
 
 GenomeLoom visualizes copy number as segments on a y-axis, with SV junctions drawn as arcs between breakpoints. It integrates haplotype-resolved methylation, gene annotations, and truth-set benchmarking into a single, interactive web interface.
 
-> 📖 **New to GenomeLoom?** Read the **[Beginner's User Guide](docs/USER_GUIDE.md)** for a step-by-step walkthrough, public datasets to practice on, and troubleshooting tips.
+> 📖 **New to GenomeLoom?** Read the **[Beginner's User Guide](https://github.com/rajithadp/GenomeLoom/blob/main/docs/USER_GUIDE.md)** for a step-by-step walkthrough, public datasets to practice on, and troubleshooting tips.
 
-![GenomeLoom Overview](docs/overview.png)
+![GenomeLoom Overview](https://raw.githubusercontent.com/rajithadp/GenomeLoom/main/docs/overview.png)
 
 ## 📖 Table of Contents
 
 - [Key Features](#-key-features)
 - [Quick Start](#-quick-start)
-- [Beginner's User Guide](docs/USER_GUIDE.md)
+- [Beginner's User Guide](https://github.com/rajithadp/GenomeLoom/blob/main/docs/USER_GUIDE.md)
 - [Data Inputs](#-data-inputs)
 - [Navigating the Plot](#-navigating-the-plot)
 - [Advanced Features](#-advanced-features)
@@ -41,44 +41,49 @@ GenomeLoom visualizes copy number as segments on a y-axis, with SV junctions dra
 
 ### Haplotype-Resolved Methylation
 Real ONT data (COLO829 tumour, 7 Mb around MYC): copy number, genes and phased 5mC in one view. HP1 and HP2 are drawn as separate tracks, here showing large hypomethylated domains and promoter dips that both haplotypes share.
-![GenomeLoom methylation](docs/colo829_methylation.png)
+![GenomeLoom methylation](https://raw.githubusercontent.com/rajithadp/GenomeLoom/main/docs/colo829_methylation.png)
 
 When both HP1 and HP2 are selected, a thin **HP1 − HP2** track appears under the methylation panel: pink bars up where HP1 is more methylated, cyan bars down where HP2 is, so allele-specific regions stand out. Bins with fewer than 2 CpGs in either haplotype are left out; switch it off under Methylation in the sidebar.
 
 ### Multi-Window Translocation View
 See how structural variants connect different chromosomes while retaining full gene and copy-number context.
-![GenomeLoom Multi-Window](docs/multi_window.png)
+![GenomeLoom Multi-Window](https://raw.githubusercontent.com/rajithadp/GenomeLoom/main/docs/multi_window.png)
 
 ---
 
 ## 🚀 Quick Start
 
-You can install dependencies using `conda` (recommended) or standard `pip`.
+GenomeLoom is a Python package (3.10 or newer). Install it into a virtual environment or a conda environment.
 
-**Using Conda:**
-
-```bash
-conda env create -f environment.yml
-conda activate genomeloom
-```
-
-**Using pip:**
+**With pip:**
 
 ```bash
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install -r requirements.txt
+pip install "git+https://github.com/rajithadp/GenomeLoom.git"
+pip install pysam         # optional: fast lookups in tabix-indexed bedMethyl files
 ```
 
-**Generate synthetic test data and run the app:**
+**With conda** (clone the repository first; this also installs GenomeLoom from your copy, so edits take effect right away):
+
+```bash
+git clone https://github.com/rajithadp/GenomeLoom.git
+cd GenomeLoom
+conda env create -f environment.yml
+conda activate genomeloom
+```
+
+**Generate synthetic test data and start the app:**
 
 ```bash
 # Generates fake outputs: amplicon, deletion, translocation, HP1-only hypomethylation
-python make_test_data.py test_data SAMPLE
-streamlit run app.py
+genomeloom-demo test_data SAMPLE
+genomeloom
 ```
 
-**Next step:** Once you have the demo data running, check out the **[Beginner's User Guide](docs/USER_GUIDE.md)** to learn how to load your own data, generate bedMethyl files from a CRAM, and navigate the interface.
+The app opens in your browser. Folder names you type in the sidebar are relative to the folder you started `genomeloom` from, so start it from the folder that contains your data (here, the one that contains `test_data`). Options are passed on to Streamlit, for example `genomeloom --server.port 8502`.
+
+**Next step:** Once you have the demo data running, check out the **[Beginner's User Guide](https://github.com/rajithadp/GenomeLoom/blob/main/docs/USER_GUIDE.md)** to learn how to load your own data, generate bedMethyl files from a CRAM, and navigate the interface.
 ---
 
 ## 📁 Data Inputs
@@ -123,7 +128,7 @@ Use **Output folder** mode for real data. Files are streamed in chunks and only 
 Generate a synthetic somatic folder with:
 
 ```bash
-python make_test_data.py somatic_data DEMO --somatic
+genomeloom-demo somatic_data DEMO --somatic
 ```
 
 ### Whole-Chromosome Views
@@ -133,7 +138,7 @@ python make_test_data.py somatic_data DEMO --somatic
 - **Centromeres:** Provide a UCSC cytoband file and centromeres will be shaded red (`cen`) while heterochromatin is shaded grey.
 - **Arc Attachment:** If no CN segments are loaded, arc ends sit on the coverage-derived CN beside the breakpoint (median of 5 bins), not the baseline ploidy.
 
-![GenomeLoom Whole Chromosome](docs/whole_chromosome.png)
+![GenomeLoom Whole Chromosome](https://raw.githubusercontent.com/rajithadp/GenomeLoom/main/docs/whole_chromosome.png)
 
 ### Truth Set Benchmarking
 
@@ -143,7 +148,7 @@ python make_test_data.py somatic_data DEMO --somatic
 - Calculates **Precision** and **Recall**, and displays a table of matched, missed, and false-positive events.
 - Click any row in the table to instantly zoom the main plot to that event.
 
-![GenomeLoom Truth Set Benchmarking](docs/truth_set.png)
+![GenomeLoom Truth Set Benchmarking](https://raw.githubusercontent.com/rajithadp/GenomeLoom/main/docs/truth_set.png)
 
 > **Note:** "Not in truth" isn't always a false positive; truth sets often miss low-VAF or complex events.
 
@@ -151,7 +156,7 @@ python make_test_data.py somatic_data DEMO --somatic
 
 Public ONT data (Genome in a Bottle HG002, `wf-human-variation`, `sup` basecalls) shows what the **HP1 − HP2** track is for. Near the start of *KCNQ1OT1* (chr11:2.6985–2.701 Mb, hg38), one haplotype is about 95% methylated and the other about 0%, over roughly 2.5 kb. The difference track shows it as a block at +90 to +97 points. This is the pattern expected at an imprinting control region (the KvDMR). The empty junction panel at the top was removed from the figure to save space.
 
-![HP1 - HP2 methylation at KCNQ1OT1](docs/imprinting_kcnq1ot1.png)
+![HP1 - HP2 methylation at KCNQ1OT1](https://raw.githubusercontent.com/rajithadp/GenomeLoom/main/docs/imprinting_kcnq1ot1.png)
 
 HP1 and HP2 are arbitrary haplotype labels from the phasing, not maternal and paternal.
 
@@ -207,6 +212,7 @@ Put the three files in your data folder. GenomeLoom picks them up by name. Optio
 Run the automated tests to verify the parsers, breakend orientation, CN attachment, methylation column handling, and truth-set matching:
 
 ```bash
+pip install -e ".[dev]"   # from a clone of the repository
 pytest -q
 ```
 
@@ -216,10 +222,10 @@ pytest -q
 
 ## 📚 Citation
 
-If you use GenomeLoom, please cite it (see [CITATION.cff](CITATION.cff); GitHub's "Cite this repository" button reads it). Release notes are in [CHANGELOG.md](CHANGELOG.md).
+If you use GenomeLoom, please cite it (see [CITATION.cff](https://github.com/rajithadp/GenomeLoom/blob/main/CITATION.cff); GitHub's "Cite this repository" button reads it). Release notes are in [CHANGELOG.md](https://github.com/rajithadp/GenomeLoom/blob/main/CHANGELOG.md).
 
 ---
 
 ## 📜 License
 
-This project is licensed under the MIT License. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License. See the [LICENSE](https://github.com/rajithadp/GenomeLoom/blob/main/LICENSE) file for details.

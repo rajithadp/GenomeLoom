@@ -11,3 +11,6 @@ dependencies:
   - pytest
   - pysam        # optional: tabix-indexed lookups
   - htslib       # bgzip / tabix
+  - pip
+  - pip:
+      - -e .     # install GenomeLoom itself from this clone (run `conda env create` in the repo folder)
