@@ -146,7 +146,7 @@ python make_test_data.py somatic_data DEMO --somatic
 
 Public ONT data (Genome in a Bottle HG002, `wf-human-variation`, `sup` basecalls) shows what the **HP1 − HP2** track is for. Near the start of *KCNQ1OT1* (chr11:2.6985–2.701 Mb, hg38), one haplotype is about 95% methylated and the other about 0%, over roughly 2.5 kb. The difference track shows it as a block at +90 to +97 points. This is the pattern expected at an imprinting control region (the KvDMR). The empty junction panel at the top was removed from the figure to save space.
 
-![HP1 - HP2 methylation at KCNQ1OT1](docs/imprinting_kcnq1ot1.jpg)
+![HP1 - HP2 methylation at KCNQ1OT1](docs/imprinting_kcnq1ot1.png)
 
 HP1 and HP2 are arbitrary haplotype labels from the phasing, not maternal and paternal.
 
