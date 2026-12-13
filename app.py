@@ -420,8 +420,11 @@ if genes_all is not None:
 # ---------------------------------------------------------------------------
 meth_diff = (T.meth_difference(meth["HP1"], meth["HP2"])
              if show_diff and "HP1" in meth and "HP2" in meth else pd.DataFrame())
-panels = (["cn"] + (["genes"] if glay else []) + (["meth"] if meth else [])
-          + (["diff"] if not meth_diff.empty else []))
+lower = (["genes"] if glay else []) + (["meth"] if meth else []) + (["diff"] if not meth_diff.empty else [])
+# the top panel holds CN, junctions and coverage; drop it when it would be empty
+show_top = (has_cn or bool(geo["arcs"] or geo["stubs"] or geo["ins"])
+            or bool(truth_geo and truth_geo["arcs"]) or not lower)
+panels = (["cn"] if show_top else []) + lower
 ROW = {p: i + 1 for i, p in enumerate(panels)}
 gene_h = 0.07 + 0.045 * ((glay["n_rows"] + (1.2 if glay["density"] is not None else 0)) if glay else 0)
 heights = {"cn": 0.6, "genes": gene_h, "meth": 0.28, "diff": 0.14}
@@ -592,13 +595,13 @@ if glay and glay["density"] is not None:
                   row=ROW["genes"], col=1)
 
 # breakpoint guide lines through the lower panels (SV-linked gene / methylation changes)
-if len(panels) > 1:
+if lower:
     bps = []
     for a in geo["arcs"]:
         bps += list(a["true_x"])                 # true breakpoints, not the widened arc feet
     bps += [s["x"] for s in geo["stubs"]]
     for x in sorted(set(np.round(bps)))[:300]:
-        for p in panels[1:]:
+        for p in lower:
             fig.add_vline(x=x, line=dict(color="rgba(0,0,0,0.18)", width=1, dash="dot"), row=ROW[p], col=1)
 
 # centromeres / heterochromatin from cytobands
@@ -626,9 +629,10 @@ for w in wins:
 tickvals, ticktext = T.axis_ticks(wins)
 fig.update_xaxes(tickvals=tickvals, ticktext=ticktext, range=[0, x_end], showgrid=False)
 fig.update_xaxes(title_text="Position (Mb)", row=n_rows, col=1)
-fig.update_yaxes(title_text="Copy number" if has_cn else "Junctions", range=[0, ymax],
-                 showticklabels=has_cn, gridcolor="rgba(0,0,0,0.07)", row=1, col=1)
-if y_scale != "Linear" and has_cn:
+if show_top:
+    fig.update_yaxes(title_text="Copy number" if has_cn else "Junctions", range=[0, ymax],
+                     showticklabels=has_cn, gridcolor="rgba(0,0,0,0.07)", row=1, col=1)
+if show_top and y_scale != "Linear" and has_cn:
     ticks = [v for v in [0, 1, 2, 3, 4, 6, 8, 12, 16, 24, 32, 48, 64, 96, 128, 192, 256] if tf1(v) <= ymax]
     fig.update_yaxes(tickvals=[tf1(v) for v in ticks], ticktext=[str(v) for v in ticks], row=1, col=1)
 if meth:
@@ -641,7 +645,7 @@ if glay:
     fig.update_yaxes(title_text="Genes" + (" (flagged + density)" if glay["dense"] else ""),
                      range=[y_lo, 0.85], showticklabels=False,
                      showgrid=False, zeroline=False, row=ROW["genes"], col=1)
-fig.update_layout(height=520 + (230 if meth else 0) + (120 if not meth_diff.empty else 0)
+fig.update_layout(height=(520 if show_top else 200) + (230 if meth else 0) + (120 if not meth_diff.empty else 0)
                   + (int(60 + 34 * (glay["n_rows"] + (1.2 if glay["density"] is not None else 0))) if glay else 0), margin=dict(l=60, r=20, t=95, b=50),
                   plot_bgcolor="white", hovermode="closest",
                   legend=dict(orientation="h", yanchor="bottom", y=1.07, x=0))

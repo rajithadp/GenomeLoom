@@ -1,0 +1,13 @@
+# Changelog
+
+## 0.1.0 (2026-12-13)
+
+First tagged release.
+
+- Copy-number segments with SV junctions drawn as arcs between breakpoints (gTrack/JaBbA style), multi-window views, and gene tracks with breakpoint-hit highlighting.
+- Inputs: Sniffles2 and wf-somatic-variation (nanomonsv/Severus-style) SV VCFs, Spectre CNV VCFs or any CN BED, mosdepth depth (tumour/normal ratio supported), modkit bedMethyl, GENCODE GTF, UCSC cytobands.
+- Whole-chromosome views: gene-density mode, widened short arcs, centromere and heterochromatin shading.
+- Truth-set comparison tab: matched / not in truth / missed, precision and recall, click a row to zoom. Tested on the COLO829 truth set.
+- Haplotype-resolved methylation: HP1, HP2, unphased, tumour and normal tracks, plus an HP1 − HP2 difference track. Tested on public HG002 data (allele-specific methylation at the KCNQ1OT1 imprinting control region).
+- Arc ends attach to local coverage copy number when no CN segments are loaded; methylation lines break across stretches without data; the top panel is hidden when it has nothing to show.
+- Tabix-indexed bedMethyl files are queried by region when `pysam` is installed.
