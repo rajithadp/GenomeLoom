@@ -205,6 +205,10 @@ with st.sidebar:
         mod_code = st.selectbox("Modification", ["m", "h"], format_func={"m": "5mC", "h": "5hmC"}.get)
         min_cov = st.number_input("Min valid coverage per CpG", 1, 200, 5)
         meth_bins = st.slider("Methylation points per view", 100, 3000, 1000, 100)
+        show_diff = st.checkbox("Show HP1 − HP2 difference track", value=True,
+                                help="Appears when both haplotype tracks are selected. Bars point up where "
+                                     "HP1 is more methylated, down where HP2 is. Bins with fewer than 2 CpGs "
+                                     "in either haplotype are left out.")
 
 
 # ---------------------------------------------------------------------------
@@ -401,10 +405,13 @@ if genes_all is not None:
 # ---------------------------------------------------------------------------
 # Figure
 # ---------------------------------------------------------------------------
-panels = ["cn"] + (["genes"] if glay else []) + (["meth"] if meth else [])
+meth_diff = (T.meth_difference(meth["HP1"], meth["HP2"])
+             if show_diff and "HP1" in meth and "HP2" in meth else pd.DataFrame())
+panels = (["cn"] + (["genes"] if glay else []) + (["meth"] if meth else [])
+          + (["diff"] if not meth_diff.empty else []))
 ROW = {p: i + 1 for i, p in enumerate(panels)}
 gene_h = 0.07 + 0.045 * ((glay["n_rows"] + (1.2 if glay["density"] is not None else 0)) if glay else 0)
-heights = {"cn": 0.6, "genes": gene_h, "meth": 0.28}
+heights = {"cn": 0.6, "genes": gene_h, "meth": 0.28, "diff": 0.14}
 n_rows = len(panels)
 fig = make_subplots(rows=n_rows, cols=1, shared_xaxes=True, vertical_spacing=0.035,
                     row_heights=[heights[p] for p in panels])
@@ -523,6 +530,18 @@ for label, df in meth.items():
                       "<br>%{customdata[2]} CpGs<extra></extra>",
     ), ROW["meth"], [None if pd.isna(p) else around(c, p) for c, p in zip(df["chrom"], df["pos"])])
 
+# 2b. HP1 - HP2 difference: bars up (pink) where HP1 is more methylated, down (cyan) where HP2 is
+if not meth_diff.empty:
+    d = meth_diff
+    bw = (d["x"].diff().abs().median() or 1) * 0.9
+    add(go.Bar(
+        x=d["x"], y=d["diff"], width=bw, showlegend=False,
+        marker=dict(color=[HP_COLORS["HP1"] if v >= 0 else HP_COLORS["HP2"] for v in d["diff"]], line_width=0),
+        customdata=d[["chrom", "pos", "n"]].values.tolist(),
+        hovertemplate="HP1 − HP2: %{y:+.1f} points<br>%{customdata[0]}:%{customdata[1]:,.0f}"
+                      "<br>%{customdata[2]} CpGs (fewer of the two)<extra></extra>",
+    ), ROW["diff"], [None if pd.isna(p) else around(c, p) for c, p in zip(d["chrom"], d["pos"])])
+
 # genes: intron line, thick exons, labels (red = gene contains a breakpoint)
 if glay:
     gr = ROW["genes"]
@@ -601,12 +620,16 @@ if y_scale != "Linear" and has_cn:
     fig.update_yaxes(tickvals=[tf1(v) for v in ticks], ticktext=[str(v) for v in ticks], row=1, col=1)
 if meth:
     fig.update_yaxes(title_text="% methylated", range=[0, 100], row=ROW["meth"], col=1)
+if not meth_diff.empty:
+    lim = float(max(10, min(100, np.nanpercentile(np.abs(meth_diff["diff"]), 99) * 1.2)))
+    fig.update_yaxes(title_text="HP1−HP2", range=[-lim, lim], zeroline=True, zerolinecolor="#888",
+                     row=ROW["diff"], col=1)
 if glay:
     y_lo = -glay["n_rows"] - 0.7 if glay["density"] is not None else -glay["n_rows"] + 0.5
     fig.update_yaxes(title_text="Genes" + (" (flagged + density)" if glay["dense"] else ""),
                      range=[y_lo, 0.85], showticklabels=False,
                      showgrid=False, zeroline=False, row=ROW["genes"], col=1)
-fig.update_layout(height=520 + (230 if meth else 0)
+fig.update_layout(height=520 + (230 if meth else 0) + (120 if not meth_diff.empty else 0)
                   + (int(60 + 34 * (glay["n_rows"] + (1.2 if glay["density"] is not None else 0))) if glay else 0), margin=dict(l=60, r=20, t=95, b=50),
                   plot_bgcolor="white", hovermode="closest",
                   legend=dict(orientation="h", yanchor="bottom", y=1.07, x=0))

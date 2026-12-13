@@ -319,3 +319,24 @@ def test_sv_span():
     sv = pd.DataFrame([_j("a", "chr1", 100, "chr1", 600, "DEL"), _j("b", "chr1", 1, "chr2", 5),
                        _j("c", "chr1", 5, svtype="INS", svlen=40)])
     assert list(T.sv_span(sv)) == [500, np.inf, 40]
+
+
+def test_meth_difference():
+    w = T.parse_windows("chr1:0-1e6\nchr2:0-1e6")
+    rows = []
+    for c in ("chr1", "chr2"):
+        for i in range(0, 1_000_000, 10_000):
+            rows.append(dict(chrom=c, start=i, end=i + 2, pct=80.0, valid_cov=10))
+    base = pd.DataFrame(rows)
+    hp1, hp2 = base.copy(), base.copy()
+    hp2.loc[(hp2.chrom == "chr1") & (hp2.start < 300_000), "pct"] = 30.0     # HP2 hypomethylated there
+    hp2 = hp2[~((hp2.chrom == "chr2") & (hp2.start >= 500_000))]            # HP2 has no CpGs here
+    a = T.rebin(hp1, w, "pct", 100, weight_col="valid_cov")
+    b = T.rebin(hp2, w, "pct", 100, weight_col="valid_cov")
+    d = T.meth_difference(a, b, min_n=1)
+    chr1 = d[(d.chrom == "chr1") & d["pos"].notna()]
+    assert (chr1[chr1["pos"] < 290_000]["diff"] == 50).all()                 # HP1 - HP2
+    assert (chr1[chr1["pos"] > 310_000]["diff"] == 0).all()
+    assert d[(d.chrom == "chr2") & (d["pos"] > 510_000)].empty               # no HP2 -> no bin
+    assert d["pos"].isna().sum() == 2                                        # gap rows kept
+    assert T.meth_difference(a, pd.DataFrame()).empty

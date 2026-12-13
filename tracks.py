@@ -1029,3 +1029,22 @@ def compare_sv(calls: pd.DataFrame, truth: pd.DataFrame, tol: int = 1000, near_m
     summary = dict(matched=tp, calls=n_calls, truth=n_truth, not_in_truth=n_calls - tp,
                    missed=n_truth - tp, precision=prec, recall=rec, f1=f1)
     return calls, truth, summary
+
+
+def meth_difference(a: pd.DataFrame, b: pd.DataFrame, value_col: str = "pct", min_n: int = 2) -> pd.DataFrame:
+    """
+    Per-bin difference a - b between two rebin() outputs made with the same windows and bin count
+    (so bins line up). Bins with fewer than min_n CpGs in either track are dropped. The NaN gap rows
+    between windows are kept so lines and bars still break there.
+    Returns chrom, pos, x, diff, n (the smaller CpG count).
+    """
+    cols = ["chrom", "pos", "x", value_col, "n"]
+    if a is None or b is None or a.empty or b.empty:
+        return pd.DataFrame(columns=["chrom", "pos", "x", "diff", "n"])
+    m = a[cols].merge(b[["chrom", "pos", value_col, "n"]], on=["chrom", "pos"], suffixes=("_a", "_b"))
+    gap = m["pos"].isna()
+    ok = gap | ((m["n_a"] >= min_n) & (m["n_b"] >= min_n))
+    m = m[ok]
+    return pd.DataFrame({"chrom": m["chrom"], "pos": m["pos"], "x": m["x"],
+                         "diff": m[f"{value_col}_a"] - m[f"{value_col}_b"],
+                         "n": np.minimum(m["n_a"], m["n_b"])}).reset_index(drop=True)

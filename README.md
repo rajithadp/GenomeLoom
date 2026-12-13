@@ -38,6 +38,8 @@ GenomeLoom visualizes copy number as segments on a y-axis, with SV junctions dra
 Real ONT data (COLO829 tumour, 7 Mb around MYC): copy number, genes and phased 5mC in one view. HP1 and HP2 are drawn as separate tracks, here showing large hypomethylated domains and promoter dips that both haplotypes share.
 ![GenomeLoom methylation](docs/colo829_methylation.jpg)
 
+When both HP1 and HP2 are selected, a thin **HP1 − HP2** track appears under the methylation panel: pink bars up where HP1 is more methylated, cyan bars down where HP2 is, so allele-specific regions stand out. Bins with fewer than 2 CpGs in either haplotype are left out; switch it off under Methylation in the sidebar.
+
 ### Multi-Window Translocation View
 See how structural variants connect different chromosomes while retaining full gene and copy-number context.
 ![GenomeLoom Multi-Window](docs/multi_window.png)
