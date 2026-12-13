@@ -330,7 +330,13 @@ for label, k in METH_TRACKS:
     if label in meth_tracks and paths[k]:
         m = load_meth(file_key(paths[k]), region_text, mod_code, min_cov)
         if not m.empty:
-            meth[label] = T.rebin(m, wins, "pct", n_bins=meth_bins, weight_col="valid_cov")
+            meth[label] = T.rebin(m, wins, "pct", n_bins=meth_bins, weight_col="valid_cov",
+                                  break_gap=4)       # no line across stretches without CpG data
+
+if {"HP1", "HP2"} & set(meth) and paths.get("meth") and "Aggregate" not in meth_tracks:
+    st.caption("ℹ️ HP1 / HP2 only hold reads that carry a haplotype tag. Stretches the caller couldn't "
+               "phase (e.g. no heterozygous SNVs, loss of heterozygosity) are empty there; add the "
+               "Aggregate track under Methylation to see them.")
 
 # tell the user when the coverage is too coarse for the window (e.g. 50 kb bins, 100 kb view)
 if not depth.empty:

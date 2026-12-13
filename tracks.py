@@ -505,9 +505,20 @@ def cn_axis_top(cn_segs: pd.DataFrame, cov_pts: pd.DataFrame, ploidy: float) -> 
     return max(v for v in vals if np.isfinite(v))
 
 
+def _insert_rows(part: pd.DataFrame, filler: pd.DataFrame, after: np.ndarray) -> pd.DataFrame:
+    """Insert filler row k after row after[k] of part."""
+    key = np.concatenate([np.arange(len(part)), np.asarray(after) + 0.5])
+    both = pd.concat([part, filler], ignore_index=True)
+    return both.iloc[np.argsort(key, kind="stable")].reset_index(drop=True)
+
+
 def rebin(df: pd.DataFrame, wins: list[Window], value_col: str, n_bins: int = 600,
-          weight_col: str | None = None) -> pd.DataFrame:
-    """Aggregate fine bins/CpGs into ~n_bins points across the view (weighted mean)."""
+          weight_col: str | None = None, break_gap: float | None = None) -> pd.DataFrame:
+    """
+    Aggregate fine bins/CpGs into ~n_bins points across the view (weighted mean).
+    break_gap: when set, a NaN row is inserted wherever two neighbouring points are further apart
+    than break_gap bin widths, so lines don't cross stretches without data (e.g. unphased regions).
+    """
     if df.empty:
         return pd.DataFrame(columns=["chrom", "pos", "x", value_col, "n"])
     total = sum(w.width for w in wins)
@@ -527,9 +538,17 @@ def rebin(df: pd.DataFrame, wins: list[Window], value_col: str, n_bins: int = 60
         cnt = np.bincount(idx, minlength=nb)
         ok = sw > 0
         pos = ((edges[:-1] + edges[1:]) / 2)[ok]
-        res.append(pd.DataFrame({"chrom": w.chrom, "pos": pos,
-                                 "x": w.offset + pos - w.start,
-                                 value_col: sv[ok] / sw[ok], "n": cnt[ok]}))
+        part = pd.DataFrame({"chrom": w.chrom, "pos": pos,
+                             "x": w.offset + pos - w.start,
+                             value_col: sv[ok] / sw[ok], "n": cnt[ok]})
+        if break_gap and len(part) > 1:
+            wide = np.nonzero(np.diff(part["pos"].to_numpy()) > break_gap * (w.width / nb))[0]
+            if wide.size:                         # NaN row between the two points around each gap
+                filler = pd.DataFrame({"chrom": w.chrom, "pos": np.nan,
+                                       "x": (part["x"].to_numpy()[wide] + part["x"].to_numpy()[wide + 1]) / 2,
+                                       value_col: np.nan, "n": 0})
+                part = _insert_rows(part, filler, wide)
+        res.append(part)
         # NaN row = line break, so traces don't join across the gap between windows
         res.append(pd.DataFrame({"chrom": [w.chrom], "pos": [np.nan], "x": [w.offset + w.width],
                                  value_col: [np.nan], "n": [0]}))
@@ -1035,16 +1054,15 @@ def meth_difference(a: pd.DataFrame, b: pd.DataFrame, value_col: str = "pct", mi
     """
     Per-bin difference a - b between two rebin() outputs made with the same windows and bin count
     (so bins line up). Bins with fewer than min_n CpGs in either track are dropped. The NaN gap rows
-    between windows are kept so lines and bars still break there.
+    between windows are dropped (a bar chart needs no line breaks, and NaN keys must not be merged).
     Returns chrom, pos, x, diff, n (the smaller CpG count).
     """
     cols = ["chrom", "pos", "x", value_col, "n"]
     if a is None or b is None or a.empty or b.empty:
         return pd.DataFrame(columns=["chrom", "pos", "x", "diff", "n"])
+    a, b = a[a["pos"].notna()], b[b["pos"].notna()]
     m = a[cols].merge(b[["chrom", "pos", value_col, "n"]], on=["chrom", "pos"], suffixes=("_a", "_b"))
-    gap = m["pos"].isna()
-    ok = gap | ((m["n_a"] >= min_n) & (m["n_b"] >= min_n))
-    m = m[ok]
+    m = m[(m["n_a"] >= min_n) & (m["n_b"] >= min_n)]
     return pd.DataFrame({"chrom": m["chrom"], "pos": m["pos"], "x": m["x"],
                          "diff": m[f"{value_col}_a"] - m[f"{value_col}_b"],
                          "n": np.minimum(m["n_a"], m["n_b"])}).reset_index(drop=True)

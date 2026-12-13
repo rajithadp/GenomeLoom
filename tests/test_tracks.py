@@ -338,5 +338,20 @@ def test_meth_difference():
     assert (chr1[chr1["pos"] < 290_000]["diff"] == 50).all()                 # HP1 - HP2
     assert (chr1[chr1["pos"] > 310_000]["diff"] == 0).all()
     assert d[(d.chrom == "chr2") & (d["pos"] > 510_000)].empty               # no HP2 -> no bin
-    assert d["pos"].isna().sum() == 2                                        # gap rows kept
+    assert d["pos"].notna().all()                                            # bars: no gap rows
     assert T.meth_difference(a, pd.DataFrame()).empty
+
+
+def test_rebin_breaks_lines_across_gaps():
+    w = T.parse_windows("chr1:0-1e6")
+    rows = [dict(chrom="chr1", start=i, end=i + 2, pct=50.0, valid_cov=10)
+            for i in list(range(0, 300_000, 5_000)) + list(range(700_000, 1_000_000, 5_000))]
+    df = pd.DataFrame(rows)
+    plain = T.rebin(df, w, "pct", 100, weight_col="valid_cov")
+    brk = T.rebin(df, w, "pct", 100, weight_col="valid_cov", break_gap=4)
+    inner = lambda d: d.iloc[:-1]                                           # last row is the window-end NaN
+    assert inner(plain)["pos"].notna().all()                                # default: untouched
+    nan = np.nonzero(inner(brk)["pos"].isna().to_numpy())[0]
+    assert len(nan) == 1                                                    # one break, in the 300-700 kb gap
+    x = brk["x"].to_numpy()
+    assert 300_000 <= x[nan[0]] <= 700_000 and x[nan[0] - 1] < 300_000 < 700_000 < x[nan[0] + 1]
