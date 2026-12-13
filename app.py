@@ -205,6 +205,9 @@ with st.sidebar:
         mod_code = st.selectbox("Modification", ["m", "h"], format_func={"m": "5mC", "h": "5hmC"}.get)
         min_cov = st.number_input("Min valid coverage per CpG", 1, 200, 5)
         meth_bins = st.slider("Methylation points per view", 100, 3000, 1000, 100)
+        diff_range = st.slider("HP1 − HP2 axis (± points)", 5, 100, 30, 5,
+                               help="Fixed scale, so small differences are not magnified. "
+                                    "Bars beyond it are clipped at the edge; hover shows the true value.")
         show_diff = st.checkbox("Show HP1 − HP2 difference track", value=True,
                                 help="Appears when both haplotype tracks are selected. Bars point up where "
                                      "HP1 is more methylated, down where HP2 is. Bins with fewer than 2 CpGs "
@@ -621,8 +624,7 @@ if y_scale != "Linear" and has_cn:
 if meth:
     fig.update_yaxes(title_text="% methylated", range=[0, 100], row=ROW["meth"], col=1)
 if not meth_diff.empty:
-    lim = float(max(10, min(100, np.nanpercentile(np.abs(meth_diff["diff"]), 99) * 1.2)))
-    fig.update_yaxes(title_text="HP1−HP2", range=[-lim, lim], zeroline=True, zerolinecolor="#888",
+    fig.update_yaxes(title_text="HP1−HP2", range=[-diff_range, diff_range], zeroline=True, zerolinecolor="#888",
                      row=ROW["diff"], col=1)
 if glay:
     y_lo = -glay["n_rows"] - 0.7 if glay["density"] is not None else -glay["n_rows"] + 0.5
