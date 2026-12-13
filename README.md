@@ -8,12 +8,15 @@
 
 GenomeLoom visualizes copy number as segments on a y-axis, with SV junctions drawn as arcs between breakpoints. It integrates haplotype-resolved methylation, gene annotations, and truth-set benchmarking into a single, interactive web interface.
 
+> 📖 **New to GenomeLoom?** Read the **[Beginner's User Guide](docs/USER_GUIDE.md)** for a step-by-step walkthrough, public datasets to practice on, and troubleshooting tips.
+
 ![GenomeLoom Overview](docs/overview.png)
 
 ## 📖 Table of Contents
 
 - [Key Features](#-key-features)
 - [Quick Start](#-quick-start)
+- [Beginner's User Guide](docs/USER_GUIDE.md)
 - [Data Inputs](#-data-inputs)
 - [Navigating the Plot](#-navigating-the-plot)
 - [Advanced Features](#-advanced-features)
@@ -75,6 +78,7 @@ python make_test_data.py test_data SAMPLE
 streamlit run app.py
 ```
 
+**Next step:** Once you have the demo data running, check out the **[Beginner's User Guide](docs/USER_GUIDE.md)** to learn how to load your own data, generate bedMethyl files from a CRAM, and navigate the interface.
 ---
 
 ## 📁 Data Inputs

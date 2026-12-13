@@ -21,3 +21,9 @@ colo829/
 
 # patch files passed around during development
 *.patch
+hg002/
+colo829_chr11/
+*.fa
+*.fa.fai
+*.bed
+*.pdf
