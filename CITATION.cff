@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use GenomeLoom, please cite it as below."
-title: "GenomeLoom: a gTrack-style viewer for Oxford Nanopore wf-human-variation and wf-somatic-variation outputs"
+title: "GenomeLoom: An interactive, multi-omic genomic viewer for Oxford Nanopore wf-human-variation and wf-somatic-variation outputs"
 type: software
 version: 0.1.0
 date-released: 2026-12-13
