@@ -20,6 +20,7 @@ GenomeLoom visualizes copy number as segments on a y-axis, with SV junctions dra
   - [Somatic (Tumour/Normal) Data](#somatic-tumournormal-data)
   - [Whole-Chromosome Views](#whole-chromosome-views)
   - [Truth Set Benchmarking](#truth-set-benchmarking)
+  - [Imprinting Example (HG002)](#imprinting-example-hg002)
 - [Getting Real Outputs](#-getting-real-outputs)
 - [Testing](#-testing)
 - [License](#-license)
@@ -140,6 +141,28 @@ python make_test_data.py somatic_data DEMO --somatic
 ![GenomeLoom Truth Set Benchmarking](docs/truth_set.png)
 
 > **Note:** "Not in truth" isn't always a false positive; truth sets often miss low-VAF or complex events.
+
+### Imprinting Example (HG002)
+
+Public ONT data (Genome in a Bottle HG002, `wf-human-variation`, `sup` basecalls) shows what the **HP1 − HP2** track is for. Near the start of *KCNQ1OT1* (chr11:2.6985–2.701 Mb, hg38), one haplotype is about 95% methylated and the other about 0%, over roughly 2.5 kb. The difference track shows it as a block at +90 to +97 points. This is the pattern expected at an imprinting control region (the KvDMR). The empty junction panel at the top was removed from the figure to save space.
+
+![HP1 - HP2 methylation at KCNQ1OT1](docs/imprinting_kcnq1ot1.jpg)
+
+HP1 and HP2 are arbitrary haplotype labels from the phasing, not maternal and paternal.
+
+To reproduce (about 1.5 GB):
+
+```bash
+mkdir hg002 && cd hg002
+B=https://ont-open-data.s3.amazonaws.com/giab_2025.01/analysis/wf-human-variation/sup/HG002/PAW70337/output
+for f in SAMPLE.wf_mods.1.bedmethyl.gz SAMPLE.wf_mods.2.bedmethyl.gz SAMPLE.wf_mods.ungrouped.bedmethyl.gz; do
+  curl -C - -O "$B/$f" && tabix -p bed "$f"      # the index makes region lookups take seconds
+done
+```
+
+Then set the output folder to `hg002` in the sidebar, add a GENCODE GTF, select the HP1, HP2 and Unphased tracks, and open `chr11:2,690,000-2,710,000`. Set "Methylation points per view" to about 150, and the "HP1 − HP2 axis" to 100.
+
+Not every locus can be phased: stretches without heterozygous SNVs (for example around *H19*, about 2.0 Mb, in this flow cell) have no haplotype tag, so HP1 and HP2 are empty there. Add the Unphased (or Aggregate) track to see them.
 
 ---
 
