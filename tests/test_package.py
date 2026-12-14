@@ -12,7 +12,7 @@ from genomeloom import cli  # noqa: E402
 
 
 def test_version_and_app_path():
-    assert genomeloom.__version__ == "0.1.0"
+    assert genomeloom.__version__ == "0.2.0"
     assert cli.APP.name == "app.py" and cli.APP.exists()
 
 
