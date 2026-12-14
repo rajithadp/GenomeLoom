@@ -2,6 +2,7 @@
 import subprocess
 import sys
 from pathlib import Path
+import importlib
 
 import pytest
 
@@ -10,9 +11,25 @@ sys.path.insert(0, str(ROOT))
 import genomeloom  # noqa: E402
 from genomeloom import cli  # noqa: E402
 
+try:
+    import tomllib
+except ImportError:
+    import tomli as tomllib
+
+
+def get_expected_version():
+    """Get the version from installed metadata, or fallback to pyproject.toml."""
+    from importlib.metadata import version, PackageNotFoundError
+    try:
+        return version("genomeloom")
+    except PackageNotFoundError:
+        meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
+        return meta["project"]["version"]
+
 
 def test_version_and_app_path():
-    assert genomeloom.__version__ == "0.2.0"
+    # Dynamic check instead of hardcoded "0.2.0"
+    assert genomeloom.__version__ == get_expected_version()
     assert cli.APP.name == "app.py" and cli.APP.exists()
 
 
@@ -20,7 +37,7 @@ def test_cli_help_and_version(capsys):
     assert cli.main(["--help"]) == 0
     assert "genomeloom-demo" in capsys.readouterr().out
     assert cli.main(["--version"]) == 0
-    assert capsys.readouterr().out.strip() == genomeloom.__version__
+    assert capsys.readouterr().out.strip() == get_expected_version()
 
 
 def test_cli_passes_options_to_streamlit(monkeypatch):
@@ -42,8 +59,6 @@ def test_demo_command_writes_files(tmp_path):
 
 @pytest.mark.skipif(sys.version_info < (3, 11), reason="tomllib needs 3.11")
 def test_pyproject_entry_points_resolve():
-    import importlib
-    import tomllib
     meta = tomllib.loads((ROOT / "pyproject.toml").read_text())
     assert meta["project"]["version"] == genomeloom.__version__
     for target in meta["project"]["scripts"].values():
