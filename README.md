@@ -55,16 +55,20 @@ See how structural variants connect different chromosomes while retaining full g
 
 GenomeLoom is a Python package (3.10 or newer). Install it into a virtual environment or a conda environment.
 
-**With pip:**
+**With pip (Recommended):**
 
 ```bash
 python -m venv venv
 source venv/bin/activate  # On Windows: venv\Scripts\activate
-pip install "git+https://github.com/rajithadp/GenomeLoom.git"
-pip install pysam         # optional: fast lookups in tabix-indexed bedMethyl files
+
+# Install the package from PyPI
+pip install genomeloom
+
+# Optional: Install pysam for fast lookups in tabix-indexed bedMethyl files
+pip install pysam
 ```
 
-**With conda** (clone the repository first; this also installs GenomeLoom from your copy, so edits take effect right away):
+**For Development (Conda)** (Clone the repository first. This installs GenomeLoom in editable mode, so code edits take effect immediately):
 
 ```bash
 git clone https://github.com/rajithadp/GenomeLoom.git
@@ -78,12 +82,15 @@ conda activate genomeloom
 ```bash
 # Generates fake outputs: amplicon, deletion, translocation, HP1-only hypomethylation
 genomeloom-demo test_data SAMPLE
+
+# Launch the app
 genomeloom
 ```
 
-The app opens in your browser. Folder names you type in the sidebar are relative to the folder you started `genomeloom` from, so start it from the folder that contains your data (here, the one that contains `test_data`). Options are passed on to Streamlit, for example `genomeloom --server.port 8502`.
+The app opens in your browser. Folder names you type in the sidebar are relative to the folder you started genomeloom from, so start it from the folder that contains your data (here, the one that contains test_data). Options are passed on to Streamlit, for example genomeloom --server.port 8502.
 
 **Next step:** Once you have the demo data running, check out the **[Beginner's User Guide](https://github.com/rajithadp/GenomeLoom/blob/main/docs/USER_GUIDE.md)** to learn how to load your own data, generate bedMethyl files from a CRAM, and navigate the interface.
+
 ---
 
 ## 📁 Data Inputs

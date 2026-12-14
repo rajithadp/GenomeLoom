@@ -32,3 +32,4 @@ colo829_chr11/
 build/
 dist/
 *.egg-info/
+demo_data/
