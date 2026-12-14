@@ -25,7 +25,9 @@ dependencies = [
     "streamlit>=1.35",
     "plotly>=5.18",
     "pandas>=2.0",
-    "numpy",
+    "numpy>=1.24",
+    "pysam>=0.22; platform_system != 'Windows'",
+    "tomli; python_version < '3.11'"
 ]
 
 [project.optional-dependencies]
