@@ -4,6 +4,10 @@
 
 - Experimental Amplicon Explorer: import documented CoRAL/AmpliconArchitect cycle and linear path text, inspect ordered fragments and export TSV. This is a reconstruction viewer, not a de novo ecDNA caller.
 
+- Accept rotated legacy AA linear paths while preserving source token provenance; distinguish interval-only files from malformed inputs.
+
+- Accept headerless interval-only legacy AA files as no reported paths, without inferring reconstruction success.
+
 ## 0.2.0 (2026-12-13)
 
 - GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.

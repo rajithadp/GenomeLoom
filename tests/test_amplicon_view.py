@@ -38,3 +38,28 @@ def test_optional_workspace_switch(tmp_path, monkeypatch):
     assert at.dataframe[1].value["orientation"].tolist() == ["+", "-"]
     at.sidebar.radio(key="workspace_mode").set_value("Genome viewer").run()
     assert not at.exception
+
+
+def test_local_legacy_and_interval_only_imports(tmp_path, monkeypatch):
+    from streamlit.testing.v1 import AppTest
+    app = Path(__file__).resolve().parents[1] / "genomeloom" / "app.py"
+    monkeypatch.chdir(tmp_path)
+    path = tmp_path / "legacy_cycles.txt"
+    path.write_text("Segment\t1\tchr11\t100\t199\nSegment\t2\tchr8\t200\t249\n"
+                    "Cycle=1;Copy_count=3;Segments=2-,0-,0+,1+\n")
+    at = AppTest.from_file(str(app), default_timeout=30).run()
+    at.sidebar.radio(key="workspace_mode").set_value("Amplicon Explorer").run()
+    at.radio(key="amplicon_source_mode").set_value("Local cycles file").run()
+    at.selectbox(key="amplicon_caller").set_value("AmpliconArchitect").run()
+    at.text_input(key="amplicon_local_path").set_value(str(path)).run()
+    assert not at.exception
+    assert not at.error
+    assert at.dataframe[1].value["segment_id"].tolist() == [1, 2]
+    assert any("Legacy linear path" in item.value for item in at.info)
+    empty = tmp_path / "interval_only.txt"
+    empty.write_text("Interval\t1\tchr11\t100\t199\n")
+    at.text_input(key="amplicon_local_path").set_value(str(empty)).run()
+    assert not at.exception
+    assert not at.error
+    assert not at.dataframe
+    assert any("No reconstructed paths reported" in item.value for item in at.info)

@@ -120,6 +120,10 @@ def show_amplicon_explorer() -> None:
         st.error(f"Invalid cycles file: {exc}")
         return
     st.caption(f"Source: {filename} · Caller: {source} · Reference: {assembly}")
+    if not imported.paths:
+        st.info(f"No reconstructed paths reported ({len(imported.intervals)} source intervals). "
+                "This does not establish absence of ecDNA or a completed reconstruction.")
+        return
     summary = pd.DataFrame([
         {"Path": p.id, "Topology": p.topology, "Reported copy count": p.copy_count,
          "Length (bp)": p.length_bp, "Fragment occurrences": len(p.fragments)}
@@ -131,11 +135,17 @@ def show_amplicon_explorer() -> None:
                           format_func=lambda i: f"Path {i} — {by_id[i].topology}",
                           key="amplicon_path_id")
     path = by_id[choice]
+    if path.linear_path_rotated:
+        st.info("Legacy linear path: rotated the source token list at 0+ to preserve "
+                "the continuous fragment order from source to sink. No orientations were reversed.")
+        st.caption("Original segment tokens: " + ", ".join(path.source_tokens))
     st.plotly_chart(make_path_figure(path), use_container_width=True, key="amplicon_topology")
     rows = pd.DataFrame(fragment_rows(path))
     st.dataframe(rows, hide_index=True)
     export = rows.assign(caller=source, assembly=assembly, source_file=filename,
-                         coordinate_note="Source first/last coordinates; no conversion")
+                         coordinate_note="Source first/last coordinates; no conversion",
+                         reported_segment_tokens=",".join(path.source_tokens),
+                         linear_path_rotated=path.linear_path_rotated)
     st.download_button("Download ordered fragment table (TSV)", export.to_csv(index=False, sep="\t"),
                        f"amplicon_path_{path.id}.tsv", mime="text/tab-separated-values",
                        key="amplicon_download")

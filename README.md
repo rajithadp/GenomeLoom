@@ -105,6 +105,13 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   [AmpliconArchitect cycles format](https://github.com/virajbdeshpande/AmpliconArchitect).
 - Source coordinates are preserved; lengths count inclusive first/last bases and
   repeated segments. Choose the source reference assembly; no assembly is inferred.
+- Legacy AA linear paths with a single adjacent 0-/0+ pair in cyclic token
+  order are normalized to start at 0+ and end at 0-. Fragment orientation and
+  multiplicity are preserved; original tokens and normalization status are
+  included in the exported TSV. Other marker patterns are rejected.
+- Recognizable interval-only files, with or without the segment-list header,
+  are displayed as no reported paths, not as evidence of ecDNA absence or
+  successful reconstruction.
 - The caller's reported cycles are **not independently validated ecDNA calls**.
   Circular paths can also arise in chromosomal amplification architectures.
   Read support, graph consistency, classification, genomic annotation overlays,
