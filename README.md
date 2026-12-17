@@ -134,6 +134,22 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   raw read support, or biological ecDNA localization. A discrepancy should
   trigger review of inputs and conventions, not automatic rejection.
 
+- Select **Copy-number flow** for paired AA input to sum reported path copy
+  counts over all traversals (including repeated and tiled fragments), and
+  compare them to reported graph capacities. Parallel breakpoint candidates
+  are pooled by oriented adjacency or internal source vertex; no allocation
+  to a particular parallel edge is assumed. The view reports residual and
+  over-allocated groups, length-weighted bounded sequence capacity coverage,
+  and internal vertex incidence balance (self-loops count twice). Strict
+  tolerance is max(1e-6 CN, 1e-6 × the maximum absolute quantity), and review
+  tolerance is max(0.01 CN, 1% × the maximum absolute quantity). These
+  are numerical review thresholds, not biological tests. Pathless inputs
+  have no path-allocation interpretation; incomplete structural mappings
+  stop the quantitative audit. Negative copy counts are flagged.
+  Export the summary, all capacity groups and vertex balances as TSV.
+  Residuals, over-allocation and balance neither establish reconstruction
+  completeness nor independently verify reads, breakpoints or ecDNA.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

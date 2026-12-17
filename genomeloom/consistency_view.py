@@ -62,12 +62,18 @@ def _download(label, frame, name, key):
                        mime="text/tab-separated-values", key=key)
 
 
-def show_consistency_explorer():
-    st.subheader("Graph-to-path consistency")
-    st.caption("Compare reported paths to sequence edges and oriented junctions in a paired AA graph.")
-    st.warning("These checks address exact coordinate tiling and edge existence only. "
-               "They do not test copy-number flow, verify sequencing reads, "
-               "or establish physical ecDNA localization.")
+def show_consistency_explorer(flow_only=False):
+    if flow_only:
+        st.subheader("Copy-number flow consistency")
+        st.caption("Compare path copy-number demand with caller-reported capacity across the paired graph.")
+        st.warning("This is an allocation audit, not a reconstruction algorithm, read-level check, "
+                   "or determination of physical ecDNA localization.")
+    else:
+        st.subheader("Graph-to-path consistency")
+        st.caption("Compare reported paths to sequence edges and oriented junctions in a paired AA graph.")
+        st.warning("These checks address exact coordinate tiling and edge existence only. "
+                   "They do not test copy-number flow, verify sequencing reads, "
+                   "or establish physical ecDNA localization.")
     mode = st.radio("Paired input", ["Synthetic demonstration", "Upload paired files", "Local paired files"],
                     horizontal=True, key="consistency_source_mode")
     if mode == "Synthetic demonstration":
@@ -104,11 +110,16 @@ def show_consistency_explorer():
                        "Confirm they are the intended pair; names alone cannot prove pairing.")
     try:
         cycles, graph = _load_pair(cycles_text, graph_text, assembly)
-        summaries = _summaries(cycles_text, graph_text, assembly, cycles_name)
+        if not flow_only:
+            summaries = _summaries(cycles_text, graph_text, assembly, cycles_name)
     except ValueError as exc:
         st.error(f"Cannot compare paired inputs: {exc}")
         return
     st.caption(f"Cycles: {cycles_name} · Graph: {graph_name} · Reference: {assembly}")
+    if flow_only:
+        from genomeloom.flow_view import show_flow_results
+        show_flow_results(cycles, graph, cycles_name, graph_name, assembly)
+        return
     if not summaries:
         st.info(f"No reconstructed paths reported. The paired graph has {len(graph.edges):,} edges. "
                 "No structural path comparison is possible; this is not evidence of ecDNA absence.")
