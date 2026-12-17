@@ -164,3 +164,8 @@ def show_consistency_explorer(flow_only=False):
         cycles_file=cycles_name, cycles_digest=graph_text_sha256(cycles_text),
         path_graph_consistent=row["graph_consistent"],
     )
+
+    from genomeloom.path_evidence_view import show_path_evidence
+    show_path_evidence(graph, by_id[choice], graph_file=graph_name,
+                       graph_digest=graph_text_sha256(graph_text), cycles_file=cycles_name,
+                       cycles_digest=graph_text_sha256(cycles_text), assembly=assembly)

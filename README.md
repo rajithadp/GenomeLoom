@@ -234,6 +234,31 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   read geometry when endpoints coincide. Closure evidence concerns one
   junction, not phasing, the full circular path, or physical ecDNA.
 
+- In **Graph-to-path consistency**, enable **Profile read evidence across
+  this path** after choosing a reported path. Explicitly declare the graph
+  origin and matching paired-input/BAM sample and GRCh37/GRCh38 assembly.
+  The scan plan retains every audited junction-check occurrence, including
+  tiled-fragment joins, circular closure, linear source ends, missing graph
+  checks and unsupported/invalid endpoints. Only matched discordant internal
+  edges with distinct oriented endpoints are eligible. Each unordered
+  oriented endpoint pair is scanned once per run; repeated occurrences
+  and parallel records share the scan ID and candidate counts. The canonical
+  endpoint order is independent of path traversal. A path with structural
+  discrepancies can have partial eligible checks; unmapped interiors are
+  not inferred. Declare a unique-junction budget (default 50, maximum 500);
+  exceeding it aborts the run before scanning, and each individual scan
+  retains its existing window record limit. Completed scans distinguish
+  observed partner, SA-only and no detected candidate; mapped/eligible
+  window availability is separate. Missing BAM contigs, invalid coordinates
+  and failed scans retain null counts, not zeros. Exact contig names are
+  required. Export the unique pair and occurrence TSVs and the full JSON
+  (all candidate records, settings, decoded input hashes and user-declared
+  sample/assembly). Select a completed scan and inspect its retained read
+  pair without fetching BAM records again. Counts across completed pairs
+  may share read group/name keys; the reported union is not a count of
+  path-spanning molecules. This is a set of independent pairwise alignment
+  inspections, not full-path phasing, an ecDNA score, or a classification.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

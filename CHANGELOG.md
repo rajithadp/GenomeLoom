@@ -40,3 +40,5 @@ First tagged release.
 - Arc ends attach to local coverage copy number when no CN segments are loaded; methylation lines break across stretches without data; the top panel is hidden when it has nothing to show.
 - Tabix-indexed bedMethyl files are queried by region when `pysam` is installed.
 
+
+- Profile eligible discordant junctions across a reported path with deduplicated oriented endpoint scans, occurrence/parallel-edge mapping, explicit unscannable and coverage states, bounded BAM inspection, provenance exports and selected-read visualisation. No full-path read phasing or ecDNA classification.
