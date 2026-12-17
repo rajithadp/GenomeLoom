@@ -147,6 +147,8 @@ def show_evidence_explorer(graph_junction: dict | None = None, *,
                   if graph_junction is not None else frame)
         st.download_button("Download candidate read table (TSV)", export.to_csv(index=False, sep="\t"),
                            "junction_candidate_reads.tsv", mime="text/tab-separated-values")
+        from genomeloom.read_evidence_view import show_read_pair_explorer
+        show_read_pair_explorer(result, key_prefix=key_prefix)
     with st.expander("Settings and scan diagnostics"):
         st.json({"settings": result["settings"], "diagnostics": result["diagnostics"]})
     st.download_button("Download complete scan report (JSON)",

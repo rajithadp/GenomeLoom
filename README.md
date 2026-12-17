@@ -196,6 +196,22 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   evidence depends on the existing aligner's reported alignments.
   See the [SAM and SAM tags specifications](https://samtools.github.io/hts-specs/).
 
+  After a successful scan, **Inspect candidate read** selects a deduplicated
+  read group/name pair from the candidate table. The two retained alignment
+  spans appear on separate lanes along the original unclipped query (0-based,
+  half-open). Colour and strand labels distinguish forward/reverse reference
+  orientation; hatching marks approximate SA-only geometry. The query gap,
+  overlap, or zero-width join is highlighted, with whole-read and junction
+  zoom views. Hover and the detail table show reference coordinates (1-based,
+  inclusive), query coordinates, MAPQ, matched anchor side, and signed
+  endpoint deviations. The selected CIGARs and original partner SA summary
+  are available separately; download JSON preserves the selected read, scan
+  settings, and graph/path provenance when applicable. This is a view of
+  the scanner's retained pair, not all alignments for that read, primary/
+  supplementary flag assignment, base-level alignment, or an inferred
+  complete circular molecule. Blank query intervals are not necessarily
+  unaligned.
+
 - In **Breakpoint graph**, filter the graph and enable **Inspect a reported
   discordant junction in BAM**. Alternatively, in **Graph-to-path
   consistency**, select a path and enable the same option below its
