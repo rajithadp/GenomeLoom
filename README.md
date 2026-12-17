@@ -93,6 +93,23 @@ The app opens in your browser. Folder names you type in the sidebar are relative
 
 ---
 
+## Experimental Amplicon Explorer
+
+Select **Amplicon Explorer** in the sidebar workspace selector. Start with the
+synthetic demonstration, or load a CoRAL/AmpliconArchitect cycles text file using
+the file uploader or a local path. Inspect reported circular and linear paths,
+fragment orientation and order, length, path copy count, and optional source
+metadata; export an ordered TSV. No SV or CN input is required for this view.
+
+- See the [CoRAL output format](https://github.com/AmpliconSuite/CoRAL) and
+  [AmpliconArchitect cycles format](https://github.com/virajbdeshpande/AmpliconArchitect).
+- Source coordinates are preserved; lengths count inclusive first/last bases and
+  repeated segments. Choose the source reference assembly; no assembly is inferred.
+- The caller's reported cycles are **not independently validated ecDNA calls**.
+  Circular paths can also arise in chromosomal amplification architectures.
+  Read support, graph consistency, classification, genomic annotation overlays,
+  and Decoil-specific imports are planned follow-up work.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

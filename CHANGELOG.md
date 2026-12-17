@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Experimental Amplicon Explorer: import documented CoRAL/AmpliconArchitect cycle and linear path text, inspect ordered fragments and export TSV. This is a reconstruction viewer, not a de novo ecDNA caller.
+
 ## 0.2.0 (2026-12-13)
 
 - GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.
