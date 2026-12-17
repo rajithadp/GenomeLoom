@@ -85,7 +85,7 @@ def show_amplicon_explorer() -> None:
     st.caption("Inspect externally reconstructed amplification paths and breakpoint graphs.")
     st.warning("Imported computational paths do not establish physical ecDNA localisation. "
                "This explorer does not call ecDNA; read-evidence inspection does not independently realign reads.")
-    view = st.radio("Inspect", ["Reconstructed paths", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence"],
+    view = st.radio("Inspect", ["Reconstructed paths", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report"],
                     horizontal=True, key="amplicon_view_mode")
     if view == "Breakpoint read evidence":
         from genomeloom.evidence_view import show_evidence_explorer
@@ -95,9 +95,9 @@ def show_amplicon_explorer() -> None:
         from genomeloom.graph_view import show_graph_explorer
         show_graph_explorer()
         return
-    if view in ("Graph-to-path consistency", "Copy-number flow"):
+    if view in ("Graph-to-path consistency", "Copy-number flow", "Integrated report"):
         from genomeloom.consistency_view import show_consistency_explorer
-        show_consistency_explorer(flow_only=(view == "Copy-number flow"))
+        show_consistency_explorer(flow_only=(view == "Copy-number flow"), report_only=(view == "Integrated report"))
         return
     mode = st.radio("Cycles data", ["Synthetic demonstration", "Upload cycles file", "Local cycles file"],
                     horizontal=True, key="amplicon_source_mode")

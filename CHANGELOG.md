@@ -42,3 +42,5 @@ First tagged release.
 
 
 - Profile eligible discordant junctions across a reported path with deduplicated oriented endpoint scans, occurrence/parallel-edge mapping, explicit unscannable and coverage states, bounded BAM inspection, provenance exports and selected-read visualisation. No full-path read phasing or ecDNA classification.
+
+- Integrated amplicon evidence report: selected-path structural and annotation checks, all-path copy-number flow context, optional bounded BAM junction profiling, explicit unavailable states and portable HTML/JSON/TSV ZIP export. No composite confidence score or ecDNA call.

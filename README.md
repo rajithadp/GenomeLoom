@@ -259,6 +259,26 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   path-spanning molecules. This is a set of independent pairwise alignment
   inspections, not full-path phasing, an ecDNA score, or a classification.
 
+- Select **Integrated report** to generate one evidence snapshot for a
+  selected path in paired AA-compatible inputs. Reported topology, structural
+  junction/fragment checks and **all-path** copy-number flow are retained;
+  on selected-path capacity groups, selected traversal demand is a separate
+  contribution, not a replacement for total path demand. Optionally add
+  local GTF and BED annotation files (plain text or gzip) and an indexed
+  long-read BAM. Confirm the shared origin, sample and matching assemblies
+  explicitly before using external evidence. Annotation source bytes are
+  SHA-256 hashed and BAM provenance records filename, file size and
+  modification time (not a full BAM checksum). The existing bounded
+  path-junction scanner is invoked for this report, with no read realignment.
+  Missing, omitted, failed and partially assessed modules are explicit;
+  absent evidence is never imputed as negative ecDNA evidence. Pathless
+  inputs can generate inventory/graph-capacity reports. Download a ZIP
+  containing a portable static HTML summary (up to 50 detail rows per
+  section), full JSON and complete nonempty TSV tables. The JSON is the
+  authoritative snapshot including settings and input hashes. Candidate read
+  identifiers may be sensitive; share the ZIP only when authorized.
+  No composite score, classification or full-path phasing is inferred.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.
