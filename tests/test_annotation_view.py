@@ -43,3 +43,17 @@ def test_demo_and_local_annotation_ui(tmp_path,monkeypatch):
     at.text_input(key="annot_search").set_value("").run()
     row=at.dataframe[3].value.iloc[0]
     assert (row.path_start0,row.path_end0,row.projected_strand)==(90,100,"-")
+
+
+def test_annotation_plot_reserves_legend_space():
+    import io
+    from genomeloom.amplicons import DEMO_CYCLES, parse_cycles
+    from genomeloom.annotation_view import DEMO_GTF, DEMO_BED, make_annotation_figure
+    from genomeloom.path_annotations import parse_features, project_features
+    p=parse_cycles(DEMO_CYCLES).paths[0]
+    features=parse_features(io.StringIO(DEMO_GTF),"GTF","Genes")+parse_features(io.StringIO(DEMO_BED),"BED","Regulatory intervals")
+    fragments,pieces,_=project_features(p,features,origin="1-based inclusive",path_assembly="Synthetic",annotation_assembly="Synthetic")
+    fig=make_annotation_figure(fragments,pieces,p.circular)
+    assert fig.layout.legend.yref=="container"
+    assert fig.layout.legend.yanchor=="bottom"
+    assert fig.layout.margin.b>=150 and fig.layout.height>=470
