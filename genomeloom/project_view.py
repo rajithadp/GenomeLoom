@@ -13,7 +13,7 @@ _SCAN = "amplicon_project_scan"
 def _clear_snapshots():
     for key in ("integrated_amplicon_snapshot", "classifier_feature_snapshot",
                 "graph_junction_scan_result", "path_junction_scan_result", "path_profile_result",
-                "project_path_selection", "project_path_id"):
+                "project_path_selection", "project_path_id", "architecture_reconciliation_snapshot"):
         st.session_state.pop(key, None)
 
 

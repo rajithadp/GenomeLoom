@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add bounded all-path architecture reconciliation, exact canonical equivalence classes retaining non-unique report records, complete pairwise overlap matrices, per-path candidate inventories and individual-pair drill-down. Explicitly label self-comparison, no reported paths and undefined junction overlap. No forced assignment or biological confidence score.
+
 - Add exact normalized architecture comparison for two declared compatible reported paths, including collinear segmentation normalization, cyclic rotation and whole-path reversal invariance, distinct reference/multiplicity overlap and oriented junction occurrence metrics, and reproducible JSON export. No new reconstruction, confidence scoring or biological classification.
 
 - Integrated multilayer path visualisation using a shared report snapshot, exact oriented fragment and annotation/classifier coordinates, structural junction occurrences and separately labelled optional BAM scan status. Layer visibility, hover, zoom, standalone HTML, figure data JSON and browser SVG export. No new reconstruction or biological classification.

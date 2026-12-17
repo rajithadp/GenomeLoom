@@ -119,6 +119,11 @@ def _detail(r):
 
 def show_architecture_comparison(project=None,selected_path_id=None):
     st.subheader("Architecture comparison")
+    scope=st.radio("Comparison scope",["Selected paths","Entire path inventories"],horizontal=True,key="architecture_scope")
+    if scope=="Entire path inventories":
+        from genomeloom.architecture_reconcile_view import show_reconciliation
+        show_reconciliation(project,selected_path_id)
+        return
     st.caption(SCOPE)
     try:
         if project:

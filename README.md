@@ -477,6 +477,51 @@ and discriminates repeated traversals and changed topology using
 transformed variants of a declared existing input. These are software
 checks, not a comparison of independent caller reconstructions.
 
+### All-path architecture reconciliation
+
+In **Architecture comparison**, select **Entire path inventories**. The
+loaded project's entire reported path set is input A; input B can be the
+same project (a labelled self-comparison) or an independently supplied
+AA-compatible cycles text. Without a project, use two declared external
+inputs or the explicitly invented multi-path demonstration.
+
+Each path is normalized once. Exact equivalence classes group canonical
+ordered reference traversals with identical reported topology. All original
+path IDs and copy-count fields are retained, including duplicate exact
+records. One-to-one classes contain one record per input; many-to-one,
+one-to-many and many-to-many classes are non-unique and never force a
+partner selection. Class record counts are not biological copy counts.
+A non-exact counterpart may share the same nonempty oriented junction
+multiset, some oriented junctions, reference intervals only, or neither.
+These are descriptive categories, not a match ranking or score.
+
+The Cartesian matrix contains every A×B comparison (exact normalized
+equality, unique-reference and traversal-multiplicity Jaccard overlap,
+and oriented-junction Jaccard overlap selectable independently).
+Reference and multiplicity overlap ignore order and direction; exact
+traversal equality compares order. Empty junction sets yield undefined
+junction Jaccard rather than zero or perfect agreement. Empty path
+inventories yield no assessed cross-input matches. Use the class table
+and candidate inventories to review non-unique records, or open an
+individual pair's original detailed comparison. The JSON export contains
+all pairs, classes, input checksums, declarations, and original path
+records; changing the matrix or selected detail reuses the same
+whole-inventory snapshot.
+
+To bound memory and CPU, requests exceeding 10,000 Cartesian pairs,
+100,000 combined fragment occurrences, or five million estimated
+profile-traversal work units are explicitly refused, not partially
+sampled or silently truncated. These diagnostics do not reconcile
+different assemblies, infer unreported structures, establish sample
+identity, select a preferred caller, or validate physical ecDNA.
+
+`validate_architecture_reconciliation.py` compares a declared source
+inventory to itself and a deliberately transformed inventory with one
+extra duplicate-equivalent record. It checks every matrix row against
+the established pairwise implementation, preserves ambiguity and checks
+JSON export. These are replay and transformation regressions, not
+independent multi-caller benchmarking.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.
