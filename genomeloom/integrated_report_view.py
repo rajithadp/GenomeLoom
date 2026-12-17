@@ -27,8 +27,12 @@ def _frame(rows, columns=None):
     st.dataframe(frame.reindex(columns=columns) if columns else frame,hide_index=True)
 
 
-def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=None, selected_path_id=None):
-    st.caption("Create an exportable snapshot for one selected reported path, with all-path copy-number flow context.")
+def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=None, selected_path_id=None, visual_only=False):
+    if visual_only:
+        st.caption("Reuses the selected path’s integrated evidence report. Generate a snapshot only if needed; "
+                   "changing layers or zooming will not rerun analyses.")
+    else:
+        st.caption("Create an exportable snapshot for one selected reported path, with all-path copy-number flow context.")
     st.warning(SCOPE)
     by_id={p.id:p for p in cycles.paths}
     if by_id:
@@ -52,57 +56,66 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
     last=st.session_state.get(result_key)
     if last is not None and last["selection"]!=selection:
         st.session_state.pop(result_key,None)
-    with st.form("report_form_"+identity):
-        options=bool(by_id) and not synthetic and assembly in ("GRCh37","GRCh38") and origin in ORIGINS
-        sample=project["sample"] if project else st.text_input("Report declared paired-input sample",disabled=synthetic)
-        confirmed=st.checkbox("Confirm paired inputs and any selected evidence use the declared sample/reference and coordinate convention",
-                              disabled=not options)
-        genes=st.text_input("Report local gene GTF path (optional)",disabled=not options)
-        bed=st.text_input("Report local regulatory BED path (optional)",disabled=not options)
-        annotation_assembly=st.selectbox("Report annotation assembly",["Unspecified","GRCh37","GRCh38"],disabled=not options)
-        st.caption("Local text or gzip GTF/BED supported. Leave a field blank to omit that evidence track.")
-        bam=st.text_input("Report local indexed BAM path (optional)",disabled=not options)
-        bam_sample=st.text_input("Report declared BAM sample",disabled=not options)
-        bam_assembly=st.selectbox("Report BAM assembly",["Unspecified","GRCh37","GRCh38"],disabled=not options)
-        classifier_options=not synthetic and assembly in ("GRCh37","GRCh38")
-        with st.expander("External AmpliconClassifier profile (optional)"):
-            if project:
-                classifier_file=project["profile_path"] or ""
-                classifier_amplicon=project["amplicon"]
-                classifier_assembly=project["assembly"]
-                classifier_version=project["classifier_version"] or ""
-                classifier_confirmed=bool(classifier_file)
-                if classifier_file:
-                    st.caption("Using the profile selected in the loaded project.")
+        last=None
+    configure=True
+    if visual_only and last is not None:
+        configure_key="multilayer_configure_"+identity
+        if st.session_state.pop("multilayer_close_configure",None)==configure_key:
+            st.session_state.pop(configure_key,None)
+        configure=st.checkbox("Configure or regenerate evidence snapshot",key=configure_key)
+    submitted=False
+    if configure:
+        with st.form("report_form_"+identity):
+            options=bool(by_id) and not synthetic and assembly in ("GRCh37","GRCh38") and origin in ORIGINS
+            sample=project["sample"] if project else st.text_input("Report declared paired-input sample",disabled=synthetic)
+            confirmed=st.checkbox("Confirm paired inputs and any selected evidence use the declared sample/reference and coordinate convention",
+                                  disabled=not options)
+            genes=st.text_input("Report local gene GTF path (optional)",disabled=not options)
+            bed=st.text_input("Report local regulatory BED path (optional)",disabled=not options)
+            annotation_assembly=st.selectbox("Report annotation assembly",["Unspecified","GRCh37","GRCh38"],disabled=not options)
+            st.caption("Local text or gzip GTF/BED supported. Leave a field blank to omit that evidence track.")
+            bam=st.text_input("Report local indexed BAM path (optional)",disabled=not options)
+            bam_sample=st.text_input("Report declared BAM sample",disabled=not options)
+            bam_assembly=st.selectbox("Report BAM assembly",["Unspecified","GRCh37","GRCh38"],disabled=not options)
+            classifier_options=not synthetic and assembly in ("GRCh37","GRCh38")
+            with st.expander("External AmpliconClassifier profile (optional)"):
+                if project:
+                    classifier_file=project["profile_path"] or ""
+                    classifier_amplicon=project["amplicon"]
+                    classifier_assembly=project["assembly"]
+                    classifier_version=project["classifier_version"] or ""
+                    classifier_confirmed=bool(classifier_file)
+                    if classifier_file:
+                        st.caption("Using the profile selected in the loaded project.")
+                    else:
+                        st.caption("No classifier profile selected in the loaded project.")
+                    include_features=st.checkbox("Include classifier feature intervals and metadata",
+                                                 value=bool(classifier_file),disabled=not classifier_file)
                 else:
-                    st.caption("No classifier profile selected in the loaded project.")
-                include_features=st.checkbox("Include classifier feature intervals and metadata",
-                                             value=bool(classifier_file),disabled=not classifier_file)
-            else:
-                st.caption("Import a local *_amplicon_classification_profiles.tsv. Enter the exact sample_name above and amplicon_number below (e.g. amplicon3, not the selected path ID). No coordinate conversion is used.")
-                classifier_file=st.text_input("Report local classification profile TSV path",disabled=not classifier_options)
-                classifier_amplicon=st.text_input("Report classifier amplicon_number",disabled=not classifier_options)
-                classifier_assembly=st.selectbox("Report classifier assembly",["Unspecified","GRCh37","GRCh38"],disabled=not classifier_options)
-                classifier_version=st.text_input("Report classifier version (optional)",disabled=not classifier_options)
-                classifier_confirmed=st.checkbox("Confirm classifier used these paired AA inputs and declared sample/reference",disabled=not classifier_options)
-                include_features=st.checkbox("Include classifier feature intervals and metadata",
-                                             disabled=not classifier_options)
-                if classifier_options:
-                    st.caption("Uses the sibling outputs next to the named classifier profile; no extra file paths are needed. "
-                               "Declare the original AA coordinate origin above to also calculate feature overlap.")
-            st.caption(CLASSIFIER_SCOPE)
-        with st.expander("Report read-evidence settings"):
-            a,b=st.columns(2)
-            with a:
-                tolerance=st.number_input("Report endpoint tolerance (bp)",0,100000,100,disabled=not options)
-                window=st.number_input("Report fetch window radius (bp)",0,100000,1000,disabled=not options)
-                mapq=st.number_input("Report minimum MAPQ",0,254,20,disabled=not options)
-            with b:
-                aligned=st.number_input("Report minimum aligned bases",min_value=1,value=100,disabled=not options)
-                gap=st.number_input("Report maximum query gap (bp)",min_value=0,value=200,disabled=not options)
-                overlap=st.number_input("Report maximum query overlap (bp)",min_value=0,value=100,disabled=not options)
-            limit=st.number_input("Report maximum unique junction scans",1,500,50,disabled=not options)
-        submitted=st.form_submit_button("Generate integrated evidence report")
+                    st.caption("Import a local *_amplicon_classification_profiles.tsv. Enter the exact sample_name above and amplicon_number below (e.g. amplicon3, not the selected path ID). No coordinate conversion is used.")
+                    classifier_file=st.text_input("Report local classification profile TSV path",disabled=not classifier_options)
+                    classifier_amplicon=st.text_input("Report classifier amplicon_number",disabled=not classifier_options)
+                    classifier_assembly=st.selectbox("Report classifier assembly",["Unspecified","GRCh37","GRCh38"],disabled=not classifier_options)
+                    classifier_version=st.text_input("Report classifier version (optional)",disabled=not classifier_options)
+                    classifier_confirmed=st.checkbox("Confirm classifier used these paired AA inputs and declared sample/reference",disabled=not classifier_options)
+                    include_features=st.checkbox("Include classifier feature intervals and metadata",
+                                                 disabled=not classifier_options)
+                    if classifier_options:
+                        st.caption("Uses the sibling outputs next to the named classifier profile; no extra file paths are needed. "
+                                   "Declare the original AA coordinate origin above to also calculate feature overlap.")
+                st.caption(CLASSIFIER_SCOPE)
+            with st.expander("Report read-evidence settings"):
+                a,b=st.columns(2)
+                with a:
+                    tolerance=st.number_input("Report endpoint tolerance (bp)",0,100000,100,disabled=not options)
+                    window=st.number_input("Report fetch window radius (bp)",0,100000,1000,disabled=not options)
+                    mapq=st.number_input("Report minimum MAPQ",0,254,20,disabled=not options)
+                with b:
+                    aligned=st.number_input("Report minimum aligned bases",min_value=1,value=100,disabled=not options)
+                    gap=st.number_input("Report maximum query gap (bp)",min_value=0,value=200,disabled=not options)
+                    overlap=st.number_input("Report maximum query overlap (bp)",min_value=0,value=100,disabled=not options)
+                limit=st.number_input("Report maximum unique junction scans",1,500,50,disabled=not options)
+            submitted=st.form_submit_button("Generate integrated evidence report")
     if submitted:
         st.session_state.pop(result_key,None)
         files=[]
@@ -139,10 +152,23 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
             st.error(f"Cannot generate report: {exc}")
             return
         st.session_state[result_key]=dict(selection=selection,report=report,bundle=bundle)
+        if visual_only:
+            # Close the generation form after success; the same report stays
+            # available in both views without rescanning optional inputs.
+            configure_key="multilayer_configure_"+identity
+            # This widget may already exist in the current run. Reset via a
+            # callback-free one-shot flag before constructing it next time.
+            st.session_state["multilayer_close_configure"]=configure_key
+            st.rerun()
     snapshot=st.session_state.get(result_key)
     if snapshot is None:
         return
     report=snapshot["report"]
+    if visual_only:
+        from genomeloom.multilayer_view import show_multilayer_view
+        st.caption("Last generated report snapshot. Open Integrated report for its full evidence bundle.")
+        show_multilayer_view(report)
+        return
     st.subheader("Integrated evidence report")
     st.caption("Last generated snapshot. Form edits are applied only after regenerating. No BAM rescan is performed while reviewing the report.")
     st.warning("Full report exports include candidate read identifiers when BAM evidence is requested. Share only if authorized.")

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Integrated multilayer path visualisation using a shared report snapshot, exact oriented fragment and annotation/classifier coordinates, structural junction occurrences and separately labelled optional BAM scan status. Layer visibility, hover, zoom, standalone HTML, figure data JSON and browser SVG export. No new reconstruction or biological classification.
+
 - Unified amplicon dashboard with an amplicon-level classifier overview, selected-path geometry and a shared project path selector across the detailed analysis views. All-path graph/flow scope retained; changing paths invalidates path-dependent evidence snapshots without changing computational audits.
 
 - Optional shared local amplicon project selector: bounded AA pair and classifier profile discovery, explicit pairing and coordinate declarations, reusable session inputs across the Explorer, and project selection provenance in reports. Manual workflows retained.

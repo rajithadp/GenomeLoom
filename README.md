@@ -382,8 +382,8 @@ Dashboard displays a clearly marked invented demonstration.
 
 Use the single **Project path** selector above the analysis navigation.
 Reconstructed paths, Graph-to-path consistency (including its junction
-BAM tools), Path annotations, Classifier features and Integrated report
-use that ID without another path selector. Breakpoint graph and Copy-number
+BAM tools), Path annotations, Classifier features, Integrated report and
+Integrated visualisation use that ID without another path selector. Breakpoint graph and Copy-number
 flow still show the whole reported amplicon; standalone Breakpoint read
 evidence still requires its own endpoints and BAM declarations. Changing
 paths invalidates selected-path report and BAM snapshots, but retains the
@@ -401,6 +401,44 @@ amplicon, not the selected path or physical DNA localization. To compare
 dashboard summary values to the existing report for a confirmed local
 project, run `validate_project_loader.py` with its existing arguments and
 the optional `--dashboard` flag.
+
+### Integrated multilayer visualisation
+
+Open **Integrated visualisation** after selecting a project and path.
+Generate the integrated evidence report if no matching snapshot exists.
+Optional compatible local gene GTF/GTF.gz, regulatory BED/BED.gz and indexed
+BAM inputs use the same explicit sample/reference/origin declarations as
+the integrated report. With a matched project classifier profile, include
+classifier feature intervals and metadata to plot those records. The
+visualisation and report reuse the exact same generated snapshot; changes
+to visible layers or zoom do not rescan BAM or rerun projections. Use
+**Configure or regenerate evidence snapshot** to explicitly replace it.
+
+One 0-based half-open path axis displays the ordered fragment occurrences,
+oriented annotation projections, external classifier intervals, structural
+junction checks and separate optional BAM candidate scan markers. Hover
+shows the exact source and path coordinates. Overlapping interval pieces
+are placed in separate lanes without merging; hatched bars are partial
+pieces of the source interval. Circular closure appears at both ends of a
+linearized cyclic path but remains one occurrence. Repeated junctions can
+refer to the same scan ID, not independent evidence. Missing inputs,
+unavailable scans and completed scans with zero candidates remain distinct.
+
+Toggle layers, zoom interactively, export SVG using the plot camera, or
+download a self-contained HTML figure and full figure data JSON. These
+figure exports omit individual candidate read keys; the separate integrated
+report bundle retains full evidence when requested. The figure-data JSON
+retains all projected pieces, junction occurrence positions and statuses
+even if one or more tracks are hidden. The renderer refuses selections
+exceeding 20,000 marks or 65 interval lanes rather than silently truncating
+records; reduce visible layers in that case.
+
+The view adds no reconstruction, classifier predictions, biological or
+clinical validation. The overlay is coordinate overlap, not physical ecDNA
+assignment or proof of gene integrity. For a confirmed local project, add
+`--multilayer` to `validate_project_loader.py` (optionally with
+`--gene-gtf` and/or `--regulatory-bed` for compatible reference tracks) to
+compare figure data and rendered coordinates with the existing report.
 
 ## 📁 Data Inputs
 

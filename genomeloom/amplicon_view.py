@@ -93,7 +93,7 @@ def show_amplicon_explorer() -> None:
         from genomeloom.dashboard_view import select_project_path
         cycles, graph = _load_pair(project["cycles_text"], project["graph_text"], project["assembly"])
         selected_path_id = select_project_path(project, cycles)
-    view = st.radio("Inspect", ["Reconstructed paths", "Dashboard", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features"],
+    view = st.radio("Inspect", ["Reconstructed paths", "Dashboard", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features", "Integrated visualisation"],
                     horizontal=True, key="amplicon_view_mode")
     if view == "Dashboard":
         from genomeloom.dashboard_view import show_dashboard
@@ -118,13 +118,13 @@ def show_amplicon_explorer() -> None:
         from genomeloom.graph_view import show_graph_explorer
         show_graph_explorer(project=project)
         return
-    if view in ("Graph-to-path consistency", "Copy-number flow", "Integrated report", "Classifier features"):
+    if view in ("Graph-to-path consistency", "Copy-number flow", "Integrated report", "Classifier features", "Integrated visualisation"):
         if project and view == "Copy-number flow":
             st.caption("Allocation across all reported paths; the shared path selection does not restrict this audit.")
         from genomeloom.consistency_view import show_consistency_explorer
         show_consistency_explorer(flow_only=(view == "Copy-number flow"), report_only=(view == "Integrated report"),
                                   feature_only=(view == "Classifier features"), project=project,
-                                  selected_path_id=selected_path_id)
+                                  selected_path_id=selected_path_id, visual_only=(view == "Integrated visualisation"))
         return
     if project:
         text, filename, source, assembly = (project["cycles_text"], project["cycles_name"],
