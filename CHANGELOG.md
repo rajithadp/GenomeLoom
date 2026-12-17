@@ -10,6 +10,8 @@
 
 - Experimental AA breakpoint graph import and standalone inspection, including source vertices, reported edge support, and loss-preserving edge exports.
 
+- Experimental paired AA graph-to-path consistency checks with fragment tiling, oriented junction evidence, and TSV exports. No copy-number flow or biological validation is implied.
+
 ## 0.2.0 (2026-12-13)
 
 - GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.
