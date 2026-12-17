@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased
+
+- Experimental Amplicon Explorer: import documented CoRAL/AmpliconArchitect cycle and linear path text, inspect ordered fragments and export TSV. This is a reconstruction viewer, not a de novo ecDNA caller.
+
+- Accept rotated legacy AA linear paths while preserving source token provenance; distinguish interval-only files from malformed inputs.
+
+- Accept headerless interval-only legacy AA files as no reported paths, without inferring reconstruction success.
+
+- Experimental AA breakpoint graph import and standalone inspection, including source vertices, reported edge support, and loss-preserving edge exports.
+
+- Experimental paired AA graph-to-path consistency checks with fragment tiling, oriented junction evidence, and TSV exports. No copy-number flow or biological validation is implied.
+
+- Experimental copy-number flow diagnostics for structurally consistent paired AA input, with pooled capacity groups, residual and excess warnings, vertex balances and provenance-preserving TSV exports. No ecDNA calls or biological thresholds.
+
+- Experimental path-relative GTF gene and BED interval annotations, with explicit coordinate origin and assembly matching, repeated/reversed fragment projection, unique reference coverage and TSV exports. No gene-integrity or enhancer-target inference.
+
 ## 0.2.0 (2026-12-13)
 
 - GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.

@@ -93,6 +93,79 @@ The app opens in your browser. Folder names you type in the sidebar are relative
 
 ---
 
+## Experimental Amplicon Explorer
+
+Select **Amplicon Explorer** in the sidebar workspace selector. Start with the
+synthetic demonstration, or load a CoRAL/AmpliconArchitect cycles text file using
+the file uploader or a local path. Inspect reported circular and linear paths,
+fragment orientation and order, length, path copy count, and optional source
+metadata; export an ordered TSV. No SV or CN input is required for this view.
+
+- See the [CoRAL output format](https://github.com/AmpliconSuite/CoRAL) and
+  [AmpliconArchitect cycles format](https://github.com/virajbdeshpande/AmpliconArchitect).
+- Source coordinates are preserved; lengths count inclusive first/last bases and
+  repeated segments. Choose the source reference assembly; no assembly is inferred.
+- Legacy AA linear paths with a single adjacent 0-/0+ pair in cyclic token
+  order are normalized to start at 0+ and end at 0-. Fragment orientation and
+  multiplicity are preserved; original tokens and normalization status are
+  included in the exported TSV. Other marker patterns are rejected.
+- Recognizable interval-only files, with or without the segment-list header,
+  are displayed as no reported paths, not as evidence of ecDNA absence or
+  successful reconstruction.
+- The caller's reported cycles are **not independently validated ecDNA calls**.
+  Circular paths can also arise in chromosomal amplification architectures.
+  Read-level verification, copy-number flow, classification, genomic
+  annotation overlays, and Decoil-specific imports are planned follow-up work.
+- Select **Breakpoint graph** to load an AA graph file even without a cycles
+  file. Explore caller-reported sequence and junction edges, filter by type
+  or chromosome, and export every edge with original source fields. The
+  bounded schematic graph uses vertex order, not physical distance. Reported
+  sizes and read-pair metadata are preserved, including decimal support and
+  distinct empty versus unavailable homology fields. No read-level validation
+  or ecDNA classification is performed.
+
+- Select **Graph-to-path consistency** to compare paired AA cycles and graph
+  files from the same amplicon. The check maps each fragment to one exact
+  sequence edge or a contiguous, unambiguous tiling; verifies oriented
+  junctions within and between fragments, circular closure, and source
+  connections at both linear ends; and retains all matching edge candidates.
+  Export path summaries and selected path-level evidence tables. The check
+  uses source coordinates verbatim and cannot confirm copy-number flow,
+  raw read support, or biological ecDNA localization. A discrepancy should
+  trigger review of inputs and conventions, not automatic rejection.
+
+- Select **Copy-number flow** for paired AA input to sum reported path copy
+  counts over all traversals (including repeated and tiled fragments), and
+  compare them to reported graph capacities. Parallel breakpoint candidates
+  are pooled by oriented adjacency or internal source vertex; no allocation
+  to a particular parallel edge is assumed. The view reports residual and
+  over-allocated groups, length-weighted bounded sequence capacity coverage,
+  and internal vertex incidence balance (self-loops count twice). Strict
+  tolerance is max(1e-6 CN, 1e-6 × the maximum absolute quantity), and review
+  tolerance is max(0.01 CN, 1% × the maximum absolute quantity). These
+  are numerical review thresholds, not biological tests. Pathless inputs
+  have no path-allocation interpretation; incomplete structural mappings
+  stop the quantitative audit. Negative copy counts are flagged.
+  Export the summary, all capacity groups and vertex balances as TSV.
+  Residuals, over-allocation and balance neither establish reconstruction
+  completeness nor independently verify reads, breakpoints or ecDNA.
+
+- Select **Path annotations**, then select a reported path and provide
+  a GTF (gene rows only) and/or BED3+ interval file (plain text or gzip).
+  Confirm an identical declared GRCh37/GRCh38 reference and the cycles
+  coordinate origin (0-based or 1-based inclusive). GTF and BED intervals
+  become 0-based half-open; chromosome names must match exactly. No
+  liftover, build detection or aliases are assumed. The linearized
+  path view clips features to each fragment occurrence and flips strand
+  on reversed fragments; repeated segments retain separate occurrences.
+  Input records remain separate even with identical names. Unique
+  reference coverage unions overlaps; projected occurrence length counts
+  repeats. Full reference coverage does not demonstrate gene integrity,
+  regulatory activity, or physical ecDNA. BED12 blocks and extra BED
+  fields are not interpreted. TSV exports preserve source/coordinate
+  provenance. Cyclic paths are displayed from the caller-reported
+  starting point, with closure at the two ends.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

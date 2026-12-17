@@ -27,6 +27,15 @@ except ImportError:                      # started straight from a source checko
 
 st.set_page_config(page_title="GenomeLoom", page_icon="🧬", layout="wide")
 
+# Imported amplicons do not require a CN/SV viewer dataset or its display filters.
+view_mode = st.sidebar.radio("Workspace", ["Genome viewer", "Amplicon Explorer"],
+                             key="workspace_mode")
+if view_mode == "Amplicon Explorer":
+    from genomeloom.amplicon_view import show_amplicon_explorer
+
+    show_amplicon_explorer()
+    st.stop()
+
 SV_COLORS = {"DEL": "#d62728", "DUP": "#1f77b4", "INV": "#ff7f0e",
              "BND": "#9467bd", "INS": "#2ca02c", "UNK": "#7f7f7f"}
 HP_COLORS = {"Aggregate": "#444444", "Unphased": "#8c8c8c", "HP1": "#e377c2", "HP2": "#17becf",
