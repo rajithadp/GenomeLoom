@@ -115,10 +115,12 @@ def make_annotation_figure(fragments, pieces, circular):
     for r in fragments[:-1]:
         fig.add_vline(x=r["path_end0"],line_dash="dot",line_color="#899199",opacity=.45)
     fig.update_layout(
-        barmode="overlay", height=min(1300,max(320,125+38*lane_base)),
+        barmode="overlay", height=min(1450,max(470,265+38*lane_base)),
         xaxis=dict(title="Position along reported path (bp; 0-based half-open)",range=[0,fragments[-1]["path_end0"]]),
         yaxis=dict(tickmode="array",tickvals=tickvals,ticktext=ticktext,range=[lane_base-.2,-.8]),
-        legend=dict(orientation="h",y=-.22),margin=dict(l=20,r=20,t=40,b=100),
+        legend=dict(orientation="h", xref="container", x=0.04, xanchor="left",
+                    yref="container", y=0.025, yanchor="bottom"),
+        margin=dict(l=20,r=20,t=40,b=150),
         title="Linearized reported cyclic path (closure at both ends)" if circular else "Reported linear path")
     return fig
 

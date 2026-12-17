@@ -84,9 +84,13 @@ def show_amplicon_explorer() -> None:
     st.title("Amplicon Explorer")
     st.caption("Inspect externally reconstructed amplification paths and breakpoint graphs.")
     st.warning("Imported computational paths do not establish physical ecDNA localisation. "
-               "This explorer does not call ecDNA or independently validate sequencing-read evidence.")
-    view = st.radio("Inspect", ["Reconstructed paths", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations"],
+               "This explorer does not call ecDNA; read-evidence inspection does not independently realign reads.")
+    view = st.radio("Inspect", ["Reconstructed paths", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence"],
                     horizontal=True, key="amplicon_view_mode")
+    if view == "Breakpoint read evidence":
+        from genomeloom.evidence_view import show_evidence_explorer
+        show_evidence_explorer()
+        return
     if view == "Breakpoint graph":
         from genomeloom.graph_view import show_graph_explorer
         show_graph_explorer()

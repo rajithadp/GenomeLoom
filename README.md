@@ -114,8 +114,8 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   successful reconstruction.
 - The caller's reported cycles are **not independently validated ecDNA calls**.
   Circular paths can also arise in chromosomal amplification architectures.
-  Read-level verification, copy-number flow, classification, genomic
-  annotation overlays, and Decoil-specific imports are planned follow-up work.
+  Sequence realignment, ecDNA classification, automatic VCF-to-junction
+  import for the read-evidence view, and Decoil-specific imports remain follow-up work.
 - Select **Breakpoint graph** to load an AA graph file even without a cycles
   file. Explore caller-reported sequence and junction edges, filter by type
   or chromosome, and export every edge with original source fields. The
@@ -165,6 +165,36 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   fields are not interpreted. TSV exports preserve source/coordinate
   provenance. Cyclic paths are displayed from the caller-reported
   starting point, with closure at the two ends.
+
+- Select **Breakpoint read evidence** to inspect a manually entered oriented
+  junction in a local, indexed long-read BAM. Declare and confirm the sample
+  and assembly; contig names must match the BAM header exactly. Coordinates
+  are 1-based included reference bases adjacent to the junction, and L/R
+  denotes the left/right reference endpoint (not the strand of the read).
+  Fetch both bounded windows, exclude paired, secondary, duplicate and
+  QC-failed records and unavailable MAPQ, and compare direct SA-tag links
+  using original-read query coordinates (including hard/soft clipping and
+  reverse-strand transformation). Both alignments must meet the chosen
+  MAPQ, aligned-base, endpoint and query-gap/overlap thresholds. Unsupported
+  CIGARs and unequal implied full query lengths are excluded. SA summaries
+  may contain net terminal insertion/deletion operations (as in minimap2);
+  these are parsed as reported span boundaries rather than literal edits.
+  When an eligible detailed partner record with identical reference and
+  query geometry is present, its own CIGAR is used for the evidence and
+  raw SA CIGAR text is retained. SA-only geometry remains explicitly approximate.
+  Deduplicate candidate links by read group and read name; retain one best
+  link per key and mark ambiguity in endpoint assignment. The output
+  distinguishes SA-link-only evidence from a matching eligible partner
+  alignment geometry also observed in the scanned windows. Export candidate
+  read TSV and full scan JSON with settings and window diagnostics.
+  No raw sequence realignment, automatic name aliasing, CRAM support,
+  VCF import or paired-end inspection is provided in this first version.
+  Window counts are alignment counts, not depth or independent read counts;
+  low or absent coverage, missing tags, CIGAR limitations or filters can
+  prevent detection. No allele-frequency estimate, variant call, inferred
+  full amplicon path, or physical ecDNA identification is made. Read-level
+  evidence depends on the existing aligner's reported alignments.
+  See the [SAM and SAM tags specifications](https://samtools.github.io/hts-specs/).
 
 ## 📁 Data Inputs
 
