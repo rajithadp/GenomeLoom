@@ -370,6 +370,38 @@ with the selected profile checksum rechecked. Clear and rescan to refresh
 the AA pair or change the profile. Project-generated reports include the
 root-relative input selections and raw file checksums in their provenance.
 
+### Unified Amplicon dashboard
+
+Loading a confirmed project opens **Dashboard**, which summarizes reported
+path topology, graph consistency, graph edges and all-path copy-number
+allocation with the same established audit functions. The external
+classifier panel displays the exact matched amplicon-level profile fields
+and rechecks the selected raw profile digest. No classifier, BAM scan or
+annotation import is launched automatically. Without a local project,
+Dashboard displays a clearly marked invented demonstration.
+
+Use the single **Project path** selector above the analysis navigation.
+Reconstructed paths, Graph-to-path consistency (including its junction
+BAM tools), Path annotations, Classifier features and Integrated report
+use that ID without another path selector. Breakpoint graph and Copy-number
+flow still show the whole reported amplicon; standalone Breakpoint read
+evidence still requires its own endpoints and BAM declarations. Changing
+paths invalidates selected-path report and BAM snapshots, but retains the
+path-independent imported classifier feature inventory. Optional GTF/BED
+and BAM input/compatibility declarations remain in their corresponding
+views; they are not automatically transferred between annotation and report
+forms. Clear the project to return to the manual views and reset the path
+selection.
+
+The dashboard is a presentation of imported computational predictions and
+existing bookkeeping checks, not a new biological assessment. Missing,
+unavailable or negative-capacity flow results are not displayed as zero
+over-allocation. The classifier flags describe the entire reported
+amplicon, not the selected path or physical DNA localization. To compare
+dashboard summary values to the existing report for a confirmed local
+project, run `validate_project_loader.py` with its existing arguments and
+the optional `--dashboard` flag.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

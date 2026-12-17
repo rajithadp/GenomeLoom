@@ -12,7 +12,8 @@ _SCAN = "amplicon_project_scan"
 
 def _clear_snapshots():
     for key in ("integrated_amplicon_snapshot", "classifier_feature_snapshot",
-                "graph_junction_scan_result", "path_junction_scan_result", "path_profile_result"):
+                "graph_junction_scan_result", "path_junction_scan_result", "path_profile_result",
+                "project_path_selection", "project_path_id"):
         st.session_state.pop(key, None)
 
 
@@ -25,6 +26,8 @@ def show_project_loader():
             for key in (_KEY, _SCAN):
                 st.session_state.pop(key, None)
             _clear_snapshots()
+            if st.session_state.get("amplicon_view_mode") == "Dashboard":
+                st.session_state["amplicon_view_mode"] = "Reconstructed paths"
             st.rerun()
         with st.expander("Loaded project details"):
             st.caption(project["root"])
@@ -95,6 +98,7 @@ def show_project_loader():
                                            classifier_version=version.strip())
                 _clear_snapshots()
                 st.session_state[_KEY] = project
+                st.session_state["amplicon_view_mode"] = "Dashboard"
                 st.rerun()
             except (OSError, UnicodeError, ValueError) as exc:
                 st.error(f"Cannot load project: {exc}")

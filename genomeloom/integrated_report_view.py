@@ -27,12 +27,12 @@ def _frame(rows, columns=None):
     st.dataframe(frame.reindex(columns=columns) if columns else frame,hide_index=True)
 
 
-def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=None):
+def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=None, selected_path_id=None):
     st.caption("Create an exportable snapshot for one selected reported path, with all-path copy-number flow context.")
     st.warning(SCOPE)
     by_id={p.id:p for p in cycles.paths}
     if by_id:
-        path_id=st.selectbox("Report path",list(by_id),format_func=lambda i:f"Path {i} — {by_id[i].topology}",
+        path_id=selected_path_id if selected_path_id is not None else st.selectbox("Report path",list(by_id),format_func=lambda i:f"Path {i} — {by_id[i].topology}",
                              key="report_path_id")
     else:
         path_id=None

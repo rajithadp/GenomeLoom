@@ -87,20 +87,44 @@ def show_amplicon_explorer() -> None:
                "This explorer does not call ecDNA; read-evidence inspection does not independently realign reads.")
     from genomeloom.project_view import show_project_loader
     project = show_project_loader()
-    view = st.radio("Inspect", ["Reconstructed paths", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features"],
+    selected_path_id = None
+    if project:
+        from genomeloom.consistency_view import _load_pair
+        from genomeloom.dashboard_view import select_project_path
+        cycles, graph = _load_pair(project["cycles_text"], project["graph_text"], project["assembly"])
+        selected_path_id = select_project_path(project, cycles)
+    view = st.radio("Inspect", ["Reconstructed paths", "Dashboard", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features"],
                     horizontal=True, key="amplicon_view_mode")
+    if view == "Dashboard":
+        from genomeloom.dashboard_view import show_dashboard
+        if project:
+            show_dashboard(cycles, graph, project["cycles_name"], project, selected_path_id)
+        else:
+            from genomeloom.consistency_view import DEMO_PAIRED_CYCLES, DEMO_PAIRED_GRAPH, _load_pair
+            st.info("Invented dashboard demonstration. Load a project folder above to explore your own inputs.")
+            cycles, graph = _load_pair(DEMO_PAIRED_CYCLES, DEMO_PAIRED_GRAPH, "Synthetic")
+            demo_path = st.selectbox("Demonstration path", [p.id for p in cycles.paths], key="dashboard_demo_path")
+            show_dashboard(cycles, graph, "synthetic_cycles.txt", None, demo_path)
+        return
     if view == "Breakpoint read evidence":
+        if project:
+            st.caption("Standalone breakpoint scan: endpoints and BAM are declared separately from the project path.")
         from genomeloom.evidence_view import show_evidence_explorer
         show_evidence_explorer()
         return
     if view == "Breakpoint graph":
+        if project:
+            st.caption("Full reported amplicon graph (all paths).")
         from genomeloom.graph_view import show_graph_explorer
         show_graph_explorer(project=project)
         return
     if view in ("Graph-to-path consistency", "Copy-number flow", "Integrated report", "Classifier features"):
+        if project and view == "Copy-number flow":
+            st.caption("Allocation across all reported paths; the shared path selection does not restrict this audit.")
         from genomeloom.consistency_view import show_consistency_explorer
         show_consistency_explorer(flow_only=(view == "Copy-number flow"), report_only=(view == "Integrated report"),
-                                  feature_only=(view == "Classifier features"), project=project)
+                                  feature_only=(view == "Classifier features"), project=project,
+                                  selected_path_id=selected_path_id)
         return
     if project:
         text, filename, source, assembly = (project["cycles_text"], project["cycles_name"],
@@ -152,7 +176,7 @@ def show_amplicon_explorer() -> None:
     ])
     st.dataframe(summary, hide_index=True)
     by_id = {p.id: p for p in imported.paths}
-    choice = st.selectbox("Path to inspect", list(by_id),
+    choice = selected_path_id if project else st.selectbox("Path to inspect", list(by_id),
                           format_func=lambda i: f"Path {i} — {by_id[i].topology}",
                           key="amplicon_path_id")
     path = by_id[choice]

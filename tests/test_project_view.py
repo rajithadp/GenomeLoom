@@ -29,6 +29,8 @@ def test_project_load_once_and_reuse_in_views(tmp_path, monkeypatch):
     next(x for x in at.button if x.label=="Load selected project").click().run()
     assert not at.error and not at.exception
     assert at.session_state["amplicon_project"]["sample"]==SAMPLE
+    assert at.radio(key="amplicon_view_mode").value=="Dashboard"
+    assert at.selectbox(key="project_path_id").value==1
     assert not any(x.label=="Cycles data" for x in at.radio)
     at.radio(key="amplicon_view_mode").set_value("Graph-to-path consistency").run()
     assert not at.error and not at.exception

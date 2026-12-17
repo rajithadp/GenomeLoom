@@ -25,6 +25,7 @@ def main():
     for kind in ("cycles", "graph", "profile"):
         parser.add_argument("--"+kind+"-sha256", required=True)
     parser.add_argument("--confirm-pairing", action="store_true")
+    parser.add_argument("--dashboard", action="store_true", help="Also compare dashboard values with the existing report")
     args = parser.parse_args()
     if not args.confirm_pairing:
         parser.error("Confirm the AA pair and classifier share the declared sample/reference.")
@@ -77,7 +78,50 @@ def main():
     check("Classifier feature inventory retained", bool(shared["classifier_features"]["feature_run"]))
     with zipfile.ZipFile(io.BytesIO(build_report_bundle(shared))) as z:
         check("Report bundle JSON roundtrip", json.loads(z.read("amplicon_evidence_report.json"))==shared)
-    print(f"ALL {n} PROJECT LOADER VALIDATION CHECKS PASSED")
+    if args.dashboard:
+        from genomeloom.amplicons import parse_cycles
+        from genomeloom.breakpoint_graph import parse_graph
+        from genomeloom.dashboard_data import (
+            summarize_amplicon, allocation_display_values, project_profile_overview,
+        )
+        cycles = parse_cycles(project["cycles_text"], source="AmpliconArchitect", assembly=project["assembly"])
+        graph = parse_graph(project["graph_text"], assembly=project["assembly"])
+        overview = summarize_amplicon(cycles,graph,project["cycles_name"])
+        prior_rows = manual["structure"]["all_path_summaries"]
+        check("Dashboard path/graph inventory equals report",
+              overview["n_paths"]==manual["reconstruction"]["n_paths"] and
+              overview["n_graph_edges"]==manual["reconstruction"]["n_graph_edges"])
+        check("Dashboard topology counts equal report",
+              overview["n_cyclic"]==sum(r["topology"]=="Reported cyclic path" for r in prior_rows) and
+              overview["n_linear"]==sum(r["topology"]=="Reported linear path" for r in prior_rows))
+        check("Dashboard all path summaries equal report", overview["path_summaries"]==prior_rows)
+        check("Dashboard graph-consistent count equals report",
+              overview["n_graph_consistent"]==sum(r["graph_consistent"] for r in prior_rows))
+        check("Dashboard selected path equals report",
+              all(manual["selected_path"][k]==v for k,v in next(
+                  r for r in overview["path_summaries"] if r["path_id"]==args.path_id).items()))
+        check("Dashboard all-path flow summary equals report",
+              overview["flow_summary"]==manual["flow"]["summary"] and overview["flow_error"]==manual["flow"]["error"])
+        flow = manual["flow"]["summary"]
+        expected = dict(overallocated_review=None,sequence_capacity_covered_ratio=None)
+        if flow and flow["n_paths"] and not flow["n_negative_capacity_groups"]:
+            expected["overallocated_review"] = flow["n_overallocated_review"]
+            ratio = flow["sequence_capacity_covered_ratio"]
+            expected["sequence_capacity_covered_ratio"] = ratio if ratio != "" else None
+        check("Dashboard allocation display values equal report", allocation_display_values(overview)==expected)
+        profile = project_profile_overview(project)
+        check("Dashboard external profile equals report",
+              profile["status"]==manual["classifier"]["status"]=="Matched" and
+              profile["reported_row"]==manual["classifier"]["reported_row"] and
+              profile["raw_file_sha256"]==manual["classifier"]["raw_file_sha256"])
+        print("Dashboard reported paths:", overview["n_paths"])
+        print("Dashboard graph-consistent paths:", overview["n_graph_consistent"])
+        print("Selected path length (bp):", manual["selected_path"]["length_bp"])
+        print("Selected fragment occurrences:", manual["selected_path"]["n_fragments"])
+        print("External amplicon-level ecDNA+:", profile["reported_row"].get("ecDNA+","Not reported"))
+        print(f"ALL {n} PROJECT LOADER AND DASHBOARD VALIDATION CHECKS PASSED")
+    else:
+        print(f"ALL {n} PROJECT LOADER VALIDATION CHECKS PASSED")
     print("Scope: discovery, confirmed input reuse and report regression only; no new biological validation.")
 
 

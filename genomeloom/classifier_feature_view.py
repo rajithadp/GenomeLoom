@@ -45,7 +45,7 @@ def _frame(rows):
                                for k,v in row.items()} for row in rows]), hide_index=True)
 
 
-def show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=None):
+def show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=None, selected_path_id=None):
     st.warning(SCOPE)
     if assembly not in {"GRCh37", "GRCh38"}:
         st.info("Select the declared GRCh37 or GRCh38 paired-input assembly first.")
@@ -147,7 +147,7 @@ def show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph
     overlap = None
     if cycles.paths and f["bed"]["status"] in {"Parsed","No_intervals"}:
         paths = {p.id:p for p in cycles.paths}
-        chosen = st.selectbox("Path for spatial overlap",list(paths),
+        chosen = selected_path_id if selected_path_id is not None else st.selectbox("Path for spatial overlap",list(paths),
                               format_func=lambda i:f"Path {i} — {paths[i].topology}",
                               key="feature_overlap_path_"+identity)
         if project:
