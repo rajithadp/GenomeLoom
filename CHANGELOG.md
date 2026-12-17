@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add exact normalized architecture comparison for two declared compatible reported paths, including collinear segmentation normalization, cyclic rotation and whole-path reversal invariance, distinct reference/multiplicity overlap and oriented junction occurrence metrics, and reproducible JSON export. No new reconstruction, confidence scoring or biological classification.
+
 - Integrated multilayer path visualisation using a shared report snapshot, exact oriented fragment and annotation/classifier coordinates, structural junction occurrences and separately labelled optional BAM scan status. Layer visibility, hover, zoom, standalone HTML, figure data JSON and browser SVG export. No new reconstruction or biological classification.
 
 - Unified amplicon dashboard with an amplicon-level classifier overview, selected-path geometry and a shared project path selector across the detailed analysis views. All-path graph/flow scope retained; changing paths invalidates path-dependent evidence snapshots without changing computational audits.

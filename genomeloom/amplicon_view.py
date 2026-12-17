@@ -93,8 +93,12 @@ def show_amplicon_explorer() -> None:
         from genomeloom.dashboard_view import select_project_path
         cycles, graph = _load_pair(project["cycles_text"], project["graph_text"], project["assembly"])
         selected_path_id = select_project_path(project, cycles)
-    view = st.radio("Inspect", ["Reconstructed paths", "Dashboard", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features", "Integrated visualisation"],
+    view = st.radio("Inspect", ["Reconstructed paths", "Dashboard", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features", "Integrated visualisation", "Architecture comparison"],
                     horizontal=True, key="amplicon_view_mode")
+    if view == "Architecture comparison":
+        from genomeloom.architecture_view import show_architecture_comparison
+        show_architecture_comparison(project=project,selected_path_id=selected_path_id)
+        return
     if view == "Dashboard":
         from genomeloom.dashboard_view import show_dashboard
         if project:

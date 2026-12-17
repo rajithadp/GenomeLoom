@@ -440,6 +440,43 @@ assignment or proof of gene integrity. For a confirmed local project, add
 `--gene-gtf` and/or `--regulatory-bed` for compatible reference tracks) to
 compare figure data and rendered coordinates with the existing report.
 
+### Architecture comparison (exact normalized reference traversal)
+
+Select **Architecture comparison** in Amplicon Explorer. With a loaded
+project, the shared project path is input A; compare it to another path
+from that project or to a user-declared compatible external cycles file.
+Without a project, use the invented demonstration or two local/uploaded
+AA-compatible cycles text files. Both external inputs need matching sample
+and reference assembly declarations, explicit coordinate origins and
+pairing confirmation. Only supported inclusive source conventions are
+accepted; there is no alias conversion, liftover or automatic caller-format
+inference. Native JaBbA graph import is not implemented.
+
+The comparison converts source coordinates to 0-based half-open spans,
+merges adjacent collinear spans with the same orientation (including
+across a circular path's arbitrary starting boundary), and canonicalizes
+cyclic rotations and whole-path reversal. Exact equality compares ordered
+canonical blocks and reported topology, independently of segment IDs or
+reported copy counts. Repeated traversals, gaps, orientation changes and
+overlaps remain explicit.
+
+Separate metrics describe unique-reference intersection and Jaccard
+overlap, per-base traversal multiplicity intersection and Jaccard overlap,
+and exact non-collinear oriented junction multisets (including cyclic
+closure once). Coverage/multiplicity metrics ignore orientation and order;
+junction inventories can agree despite different full path order.
+Oriented endpoints are 0-based interbase positions with retained sequence
+side, not BAM breakend positions. No composite confidence score, caller
+ranking, sequence realignment, reconstruction refinement or biological
+classification is produced. Export JSON retains original and canonical
+coordinates, multiplicity partitions, junction counts and input digests.
+
+`validate_architecture_comparison.py` tests invariance to deliberate
+coordinate-origin conversion, splitting, reversal and cyclic rotation,
+and discriminates repeated traversals and changed topology using
+transformed variants of a declared existing input. These are software
+checks, not a comparison of independent caller reconstructions.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.
