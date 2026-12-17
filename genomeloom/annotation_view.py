@@ -130,7 +130,7 @@ def _download(label, frame, filename, metadata, key):
     st.download_button(label,export.to_csv(sep="\t",index=False),filename,mime="text/tab-separated-values",key=key)
 
 
-def show_annotation_explorer(path, assembly, cycles_filename, caller):
+def show_annotation_explorer(path, assembly, cycles_filename, caller, project=None):
     st.subheader("Path annotations")
     st.caption("Project gene spans and regulatory intervals onto the selected ordered path. "
                "Coverage and orientation describe reported sequence only, not gene integrity, "
@@ -146,7 +146,11 @@ def show_annotation_explorer(path, assembly, cycles_filename, caller):
             st.warning("Choose an explicit GRCh37 or GRCh38 reference assembly for the cycles file above. "
                        "Annotation projection is disabled for unspecified or other assemblies.")
             return
-        origin=st.selectbox("Cycles coordinate origin",["Select origin",*ORIGINS],key="annot_origin")
+        if project:
+            origin = project["origin"] or "Select origin"
+            st.caption("Loaded project AA origin: " + origin)
+        else:
+            origin=st.selectbox("Cycles coordinate origin",["Select origin",*ORIGINS],key="annot_origin")
         annotation_assembly=st.selectbox("Annotation reference assembly",
                                          ["Unspecified","GRCh37","GRCh38"],key="annot_assembly")
         st.caption("Confirm both annotation sources use the same exact reference as the reconstruction. "

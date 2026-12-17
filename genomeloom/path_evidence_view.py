@@ -25,7 +25,7 @@ def _frame(rows):
     return frame[first + [k for k in frame.columns if k not in first]]
 
 
-def show_path_evidence(graph, path, *, graph_file, graph_digest, cycles_file, cycles_digest, assembly):
+def show_path_evidence(graph, path, *, graph_file, graph_digest, cycles_file, cycles_digest, assembly, project=None):
     prefix = "path_profile"
     if not st.checkbox("Profile read evidence across this path", key=prefix+"_enabled"):
         return
@@ -34,13 +34,19 @@ def show_path_evidence(graph, path, *, graph_file, graph_digest, cycles_file, cy
                "and all matching discordant graph lines, including closure.")
     st.warning("Separate junction scans do not show that the same molecule spans a complete path. "
                "Zero candidates, absent coverage and unscannable junctions are not evidence of ecDNA absence.")
-    origin = st.selectbox("Path profile graph coordinate origin", ORIGINS, index=None, key=prefix+"_origin")
+    if project:
+        origin = project["origin"]
+        st.caption("Loaded project AA origin: " + (origin or "Unspecified"))
+    else:
+        origin = st.selectbox("Path profile graph coordinate origin", ORIGINS, index=None, key=prefix+"_origin")
     if origin is None:
         return
     plan = plan_path_evidence(graph, path, origin, cycles_file=cycles_file)
     provenance = dict(graph_file=graph_file, graph_text_sha256=graph_digest,
                       cycles_file=cycles_file, cycles_text_sha256=cycles_digest,
                       graph_assembly=assembly, graph_coordinate_origin=origin, path_id=path.id)
+    if project:
+        provenance.update(project_id=project["id"], project_sample=project["sample"])
     identity = sha256(json.dumps(provenance, sort_keys=True).encode()).hexdigest()
     result_key = prefix+"_result"
     previous = st.session_state.get(result_key)
@@ -66,7 +72,7 @@ def show_path_evidence(graph, path, *, graph_file, graph_digest, cycles_file, cy
         return
     with st.form(prefix+"_form_"+identity):
         bam = st.text_input("Path profile local indexed BAM path")
-        graph_sample = st.text_input("Path profile declared paired-input sample")
+        graph_sample = project["sample"] if project else st.text_input("Path profile declared paired-input sample")
         sample = st.text_input("Path profile declared BAM sample")
         bam_assembly = st.selectbox("Path profile BAM assembly", ["Unspecified","GRCh37","GRCh38"])
         with st.expander("Path profile evidence settings"):

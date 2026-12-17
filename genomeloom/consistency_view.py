@@ -62,8 +62,10 @@ def _download(label, frame, name, key):
                        mime="text/tab-separated-values", key=key)
 
 
-def show_consistency_explorer(flow_only=False, report_only=False):
-    if report_only:
+def show_consistency_explorer(flow_only=False, report_only=False, feature_only=False, project=None, selected_path_id=None):
+    if feature_only:
+        st.subheader("External classifier features")
+    elif report_only:
         st.subheader("Integrated amplicon evidence report")
     elif flow_only:
         st.subheader("Copy-number flow consistency")
@@ -76,51 +78,61 @@ def show_consistency_explorer(flow_only=False, report_only=False):
         st.warning("These checks address exact coordinate tiling and edge existence only. "
                    "They do not test copy-number flow, verify sequencing reads, "
                    "or establish physical ecDNA localization.")
-    mode = st.radio("Paired input", ["Synthetic demonstration", "Upload paired files", "Local paired files"],
-                    horizontal=True, key="consistency_source_mode")
-    if mode == "Synthetic demonstration":
-        cycles_text, graph_text = DEMO_PAIRED_CYCLES, DEMO_PAIRED_GRAPH
-        cycles_name, graph_name, assembly = "synthetic_cycles.txt", "synthetic_graph.txt", "Synthetic"
-        st.info("Invented matching files for software demonstration.")
+    if project:
+        cycles_text, graph_text = project["cycles_text"], project["graph_text"]
+        cycles_name, graph_name, assembly = project["cycles_name"], project["graph_name"], project["assembly"]
     else:
-        assembly = st.selectbox("Reference assembly for both inputs",
-                                ["Unspecified","GRCh37","GRCh38","Other"],
-                                key="consistency_assembly")
-        st.caption("Use files from the same amplicon, sample and reference assembly. "
-                   "GenomeLoom does not infer pairing or reference equivalence.")
-        try:
-            if mode == "Upload paired files":
-                a = st.file_uploader("AA cycles file", type=["txt","cycles"], key="consistency_cycles_upload")
-                b = st.file_uploader("AA graph file", type=["txt","graph"], key="consistency_graph_upload")
-                if a is None or b is None:
-                    return
-                cycles_text, cycles_name = _decode(a.getvalue()), a.name
-                graph_text, graph_name = _decode(b.getvalue()), b.name
-            else:
-                a = st.text_input("Path to AA cycles file", key="consistency_cycles_local")
-                b = st.text_input("Path to AA graph file", key="consistency_graph_local")
-                if not a.strip() or not b.strip():
-                    return
-                cycles_text, cycles_name = _read_local(a)
-                graph_text, graph_name = _read_local(b)
-        except (OSError, UnicodeError, ValueError) as exc:
-            st.error(f"Cannot read paired files: {exc}")
-            return
-        if not (cycles_name.endswith("cycles.txt") and graph_name.endswith("graph.txt")
-                and cycles_name[:-len("cycles.txt")] == graph_name[:-len("graph.txt")]):
-            st.warning("File names do not follow a common AA amplicon prefix. "
-                       "Confirm they are the intended pair; names alone cannot prove pairing.")
+        modes = (["Local paired files", "Upload paired files"] if feature_only else
+                 ["Synthetic demonstration", "Upload paired files", "Local paired files"])
+        mode = st.radio("Paired input", modes, horizontal=True,
+                        key="feature_pair_mode" if feature_only else "consistency_source_mode")
+        if mode == "Synthetic demonstration":
+            cycles_text, graph_text = DEMO_PAIRED_CYCLES, DEMO_PAIRED_GRAPH
+            cycles_name, graph_name, assembly = "synthetic_cycles.txt", "synthetic_graph.txt", "Synthetic"
+            st.info("Invented matching files for software demonstration.")
+        else:
+            assembly = st.selectbox("Reference assembly for both inputs",
+                                    ["Unspecified","GRCh37","GRCh38","Other"],
+                                    key="consistency_assembly")
+            st.caption("Use files from the same amplicon, sample and reference assembly. "
+                       "GenomeLoom does not infer pairing or reference equivalence.")
+            try:
+                if mode == "Upload paired files":
+                    a = st.file_uploader("AA cycles file", type=["txt","cycles"], key="consistency_cycles_upload")
+                    b = st.file_uploader("AA graph file", type=["txt","graph"], key="consistency_graph_upload")
+                    if a is None or b is None:
+                        return
+                    cycles_text, cycles_name = _decode(a.getvalue()), a.name
+                    graph_text, graph_name = _decode(b.getvalue()), b.name
+                else:
+                    a = st.text_input("Path to AA cycles file", key="consistency_cycles_local")
+                    b = st.text_input("Path to AA graph file", key="consistency_graph_local")
+                    if not a.strip() or not b.strip():
+                        return
+                    cycles_text, cycles_name = _read_local(a)
+                    graph_text, graph_name = _read_local(b)
+            except (OSError, UnicodeError, ValueError) as exc:
+                st.error(f"Cannot read paired files: {exc}")
+                return
+            if not (cycles_name.endswith("cycles.txt") and graph_name.endswith("graph.txt")
+                    and cycles_name[:-len("cycles.txt")] == graph_name[:-len("graph.txt")]):
+                st.warning("File names do not follow a common AA amplicon prefix. "
+                           "Confirm they are the intended pair; names alone cannot prove pairing.")
     try:
         cycles, graph = _load_pair(cycles_text, graph_text, assembly)
-        if not flow_only and not report_only:
+        if not flow_only and not report_only and not feature_only:
             summaries = _summaries(cycles_text, graph_text, assembly, cycles_name)
     except ValueError as exc:
         st.error(f"Cannot compare paired inputs: {exc}")
         return
     st.caption(f"Cycles: {cycles_name} · Graph: {graph_name} · Reference: {assembly}")
+    if feature_only:
+        from genomeloom.classifier_feature_view import show_classifier_features
+        show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=project, selected_path_id=selected_path_id)
+        return
     if report_only:
         from genomeloom.integrated_report_view import show_integrated_report
-        show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly)
+        show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=project, selected_path_id=selected_path_id)
         return
     if flow_only:
         from genomeloom.flow_view import show_flow_results
@@ -140,7 +152,7 @@ def show_consistency_explorer(flow_only=False, report_only=False):
     _download("Download path consistency summary", _provenance(full_summary, cycles_name, graph_name, assembly),
               "graph_path_summary.tsv", "consistency_summary_download")
     by_id = {p.id:p for p in cycles.paths}
-    choice = st.selectbox("Path to inspect", list(by_id),
+    choice = selected_path_id if selected_path_id is not None else st.selectbox("Path to inspect", list(by_id),
                           format_func=lambda i: f"Path {i} — {by_id[i].topology}",
                           key="consistency_path_id")
     row, fragments, junctions = audit_path(GraphIndex(graph), cycles_name, by_id[choice])
@@ -168,10 +180,10 @@ def show_consistency_explorer(flow_only=False, report_only=False):
         path_choices(graph.edges, junctions), graph_file=graph_name,
         graph_digest=graph_text_sha256(graph_text), assembly=assembly, prefix="path_junction",
         cycles_file=cycles_name, cycles_digest=graph_text_sha256(cycles_text),
-        path_graph_consistent=row["graph_consistent"],
+        path_graph_consistent=row["graph_consistent"], project=project,
     )
 
     from genomeloom.path_evidence_view import show_path_evidence
     show_path_evidence(graph, by_id[choice], graph_file=graph_name,
                        graph_digest=graph_text_sha256(graph_text), cycles_file=cycles_name,
-                       cycles_digest=graph_text_sha256(cycles_text), assembly=assembly)
+                       cycles_digest=graph_text_sha256(cycles_text), assembly=assembly, project=project)

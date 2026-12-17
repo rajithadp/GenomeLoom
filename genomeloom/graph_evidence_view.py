@@ -11,7 +11,7 @@ def show_graph_junction_selector(choices: tuple[JunctionChoice, ...], *,
                                  graph_file: str, graph_digest: str, assembly: str,
                                  prefix: str, cycles_file: str | None = None,
                                  cycles_digest: str | None = None,
-                                 path_graph_consistent: bool | None = None) -> None:
+                                 path_graph_consistent: bool | None = None, project=None) -> None:
     """Select a reported edge, convert with declared origin, inspect in place."""
     if not st.checkbox("Inspect a reported discordant junction in BAM", key=f"{prefix}_enabled"):
         return
@@ -40,8 +40,12 @@ def show_graph_junction_selector(choices: tuple[JunctionChoice, ...], *,
                    "This association describes a reported path, not a verified molecule.")
     st.caption("Edges with identical oriented endpoints are indistinguishable by this scan, "
                "even when they have different reported copy counts or homology fields.")
-    origin = st.selectbox("Graph coordinate origin", ORIGINS, index=None,
-                          placeholder="Declare origin from caller provenance", key=f"{prefix}_origin")
+    if project:
+        origin = project["origin"]
+        st.caption("Loaded project AA origin: " + (origin or "Unspecified"))
+    else:
+        origin = st.selectbox("Graph coordinate origin", ORIGINS, index=None,
+                              placeholder="Declare origin from caller provenance", key=f"{prefix}_origin")
     if origin is None:
         st.info("Choose the coordinate origin explicitly; it is not inferred from graph sizes.")
         return
@@ -65,4 +69,6 @@ def show_graph_junction_selector(choices: tuple[JunctionChoice, ...], *,
         st.warning("Select an explicit GRCh37 or GRCh38 graph reference assembly before scanning. "
                    "Other assemblies are not supported by this integrated view yet.")
         return
+    if project:
+        prov.update(project_id=project["id"], project_sample=project["sample"])
     show_evidence_explorer(prov, key_prefix=f"{prefix}_scan")

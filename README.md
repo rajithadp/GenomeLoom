@@ -302,6 +302,106 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   Reports use schema version 2 with the additive `classifier` section and
   optional classifier provenance and reported-row TSVs.
 
+- Select **Classifier features** to inspect a local AmpliconClassifier run
+  with the original paired AA files. Specify the run directory, output prefix,
+  exact sample name and literal amplicon index, matching reference assembly
+  and confirm pairing. The matching profile must be unique. Each matching
+  feature BED is retained separately, including `unknown_*` outputs.
+  BED coordinates are 0-based half-open. Reference spans union overlapping
+  rows; the original rows and raw fields remain available. Exact feature keys
+  associate basic properties, complexity (both documented and observed
+  sample/amplicon header pairs), genes, context and reported graph links.
+  Optional tables have separate missing, malformed, unmatched and ambiguous
+  states; no aliases are guessed for unknown features. Source byte hashes
+  and row numbers are included. A graph basename match is descriptive only;
+  raw paths from the classifier mapping table are never opened.
+  Optionally select an original AA path and explicitly declare its coordinate
+  origin to inspect spatial overlap. Unique reference overlap unions repeated
+  sequence; path-coordinate overlap counts traversals but unions overlapping
+  BED rows. Neither measure assigns a classifier label to the path. Annotated
+  cycles may be filtered or changed by the classifier and are not matched by
+  cycle ID. Feature context (e.g. BFB-like) is not substituted for the separate
+  amplicon classification flags. Export a standalone JSON of the imported
+  feature snapshot and optional selected overlap. See the [classifier output format](https://github.com/AmpliconSuite/AmpliconClassifier#3-outputs).
+
+- In **Integrated report**, optionally tick **Include classifier feature
+  intervals and metadata** after providing a matched classifier profile.
+  GenomeLoom locates the documented sibling files using the exact profile
+  filename prefix and parent directory; no extra paths are necessary. The
+  amplicon profile hash and matched row must be identical across the two
+  imports. All feature intervals, raw metadata records and per-source
+  provenance are included, with optional spatial overlap for the selected
+  original AA path when a coordinate origin is declared. Missing or
+  ambiguous feature evidence remains explicit, without changing other
+  report sections. Feature metadata is independent of the amplicon-level
+  classifier flags, and the feature/path overlap does not assign a
+  classification. The feature-enabled report uses additive schema version
+  3 and feature TSVs; reports without the feature option retain schema
+  version 2. HTML is a bounded preview and JSON retains the full records.
+
+### Load a local amplicon project once
+
+Open **Load a project folder (optional)** in Amplicon Explorer, enter the
+local directory and scan. Select a colocated pair named
+`<sample>_ampliconN_cycles.txt` and `<sample>_ampliconN_graph.txt` and optionally
+a conventionally named classifier profile with one exact matching row.
+Candidates from different directories remain distinct (including copies).
+Declare the assembly and original AA coordinate origin (or leave origin
+unspecified to disable spatial projection), confirm the AA pairing and,
+if using an external profile, confirm classifier pairing separately.
+
+The loaded project reuses AA texts, sample, assembly and origin in
+Reconstructed paths, Breakpoint graph, Graph-to-path consistency,
+Copy-number flow, Path annotations, Classifier features and Integrated report.
+Graph-derived BAM inspection also reuses the project origin and sample; BAM
+and annotation compatibility still require independent user declarations.
+Standalone breakpoint evidence and the existing manual workflows remain
+available. Select **Clear project** to return to manual mode or change the
+project. Clearing/loading invalidates dependent evidence snapshots.
+
+Discovery is read-only and bounded (five directory levels below the root,
+10,000 entries, 100 classifier profiles and 40 MiB aggregate profile reads,
+with a 20 MiB per-file limit). Hidden entries and symlinks are skipped during
+discovery. Only conventional colocated pairs are offered; limits, unreadable
+inputs and ambiguous profile keys are reported. This makes no claim about
+sample identity, input compatibility or the completeness of an inventory.
+AA input text is a session snapshot; classifier outputs are read on request,
+with the selected profile checksum rechecked. Clear and rescan to refresh
+the AA pair or change the profile. Project-generated reports include the
+root-relative input selections and raw file checksums in their provenance.
+
+### Unified Amplicon dashboard
+
+Loading a confirmed project opens **Dashboard**, which summarizes reported
+path topology, graph consistency, graph edges and all-path copy-number
+allocation with the same established audit functions. The external
+classifier panel displays the exact matched amplicon-level profile fields
+and rechecks the selected raw profile digest. No classifier, BAM scan or
+annotation import is launched automatically. Without a local project,
+Dashboard displays a clearly marked invented demonstration.
+
+Use the single **Project path** selector above the analysis navigation.
+Reconstructed paths, Graph-to-path consistency (including its junction
+BAM tools), Path annotations, Classifier features and Integrated report
+use that ID without another path selector. Breakpoint graph and Copy-number
+flow still show the whole reported amplicon; standalone Breakpoint read
+evidence still requires its own endpoints and BAM declarations. Changing
+paths invalidates selected-path report and BAM snapshots, but retains the
+path-independent imported classifier feature inventory. Optional GTF/BED
+and BAM input/compatibility declarations remain in their corresponding
+views; they are not automatically transferred between annotation and report
+forms. Clear the project to return to the manual views and reset the path
+selection.
+
+The dashboard is a presentation of imported computational predictions and
+existing bookkeeping checks, not a new biological assessment. Missing,
+unavailable or negative-capacity flow results are not displayed as zero
+over-allocation. The classifier flags describe the entire reported
+amplicon, not the selected path or physical DNA localization. To compare
+dashboard summary values to the existing report for a confirmed local
+project, run `validate_project_loader.py` with its existing arguments and
+the optional `--dashboard` flag.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

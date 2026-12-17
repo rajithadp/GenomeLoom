@@ -49,7 +49,11 @@ def show_evidence_explorer(graph_junction: dict | None = None, *,
                 pb = st.number_input("Position B (1-based)", min_value=1, value=1, step=1)
                 sb = st.selectbox("Reference end B", ["R", "L"])
         else:
-            graph_sample = st.text_input("Declared graph sample", placeholder="Sample ID")
+            graph_sample = graph_junction.get("project_sample")
+            if graph_sample is None:
+                graph_sample = st.text_input("Declared graph sample", placeholder="Sample ID")
+            else:
+                st.caption("Loaded project sample: " + graph_sample)
             ca, pa, sa = (graph_junction[f"endpoint_a_{k}"] for k in ("chrom", "pos1", "side"))
             cb, pb, sb = (graph_junction[f"endpoint_b_{k}"] for k in ("chrom", "pos1", "side"))
             st.caption("Endpoints are locked to the selected graph record and coordinate origin. "

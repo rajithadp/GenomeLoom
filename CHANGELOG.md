@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Unified amplicon dashboard with an amplicon-level classifier overview, selected-path geometry and a shared project path selector across the detailed analysis views. All-path graph/flow scope retained; changing paths invalidates path-dependent evidence snapshots without changing computational audits.
+
+- Optional shared local amplicon project selector: bounded AA pair and classifier profile discovery, explicit pairing and coordinate declarations, reusable session inputs across the Explorer, and project selection provenance in reports. Manual workflows retained.
+
 - Experimental Amplicon Explorer: import documented CoRAL/AmpliconArchitect cycle and linear path text, inspect ordered fragments and export TSV. This is a reconstruction viewer, not a de novo ecDNA caller.
 
 - Accept rotated legacy AA linear paths while preserving source token provenance; distinguish interval-only files from malformed inputs.
@@ -46,3 +50,7 @@ First tagged release.
 - Integrated amplicon evidence report: selected-path structural and annotation checks, all-path copy-number flow context, optional bounded BAM junction profiling, explicit unavailable states and portable HTML/JSON/TSV ZIP export. No composite confidence score or ecDNA call.
 
 - Optional external AmpliconClassifier profile in integrated reports: exact user-confirmed amplicon/sample matching, independent reported flags and raw fields, provenance and explicit unavailable/ambiguous states. No new classifier or path-level assignment.
+
+- Experimental external classifier feature browser: exact feature BED inventory and metadata import, reference interval plotting, optional original-path spatial overlap with explicit origin and standalone provenance JSON. No classifier path assignment; integrated report ZIP unchanged.
+
+- Integrated report optionally includes sibling classifier feature BEDs and metadata with exact profile consistency, selected-path spatial overlaps, and full JSON/TSV provenance (schema 3 when enabled; schema 2 retained otherwise). Existing structural, flow and read evidence is unchanged.

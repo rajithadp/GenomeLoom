@@ -109,37 +109,40 @@ def _parse(text: str, assembly: str):
     return parse_graph(text, assembly=assembly)
 
 
-def show_graph_explorer() -> None:
+def show_graph_explorer(project=None) -> None:
     st.subheader("Breakpoint graph")
     st.caption("Inspect caller-reported edges independently of reconstructed paths.")
-    mode = st.radio("Graph data", ["Synthetic demonstration", "Upload graph file", "Local graph file"],
-                    horizontal=True, key="graph_source_mode")
-    if mode == "Synthetic demonstration":
-        text, filename, assembly = DEMO_GRAPH, "synthetic.graph.txt", "Synthetic"
-        st.info("Invented graph for software testing, not biological evidence.")
+    if project:
+        text, filename, assembly = project["graph_text"], project["graph_name"], project["assembly"]
     else:
-        assembly = st.selectbox("Source reference assembly", ["Unspecified", "GRCh38", "GRCh37", "Other"],
-                                key="graph_assembly")
-        try:
-            if mode == "Upload graph file":
-                uploaded = st.file_uploader("AA graph text file", type=["txt", "graph"], key="graph_upload")
-                if uploaded is None:
-                    return
-                raw, filename = uploaded.getvalue(), uploaded.name
-            else:
-                value = st.text_input("Path to AA graph text file", key="graph_local_path")
-                if not value.strip():
-                    return
-                p = Path(value).expanduser()
-                with p.open("rb") as handle:
-                    raw = handle.read(_LIMIT + 1)
-                filename = p.name
-            if len(raw) > _LIMIT:
-                raise ValueError("Graph file exceeds the 20 MiB explorer limit.")
-            text = raw.decode("utf-8-sig")
-        except (OSError, UnicodeError, ValueError) as exc:
-            st.error(f"Cannot read graph file: {exc}")
-            return
+        mode = st.radio("Graph data", ["Synthetic demonstration", "Upload graph file", "Local graph file"],
+                        horizontal=True, key="graph_source_mode")
+        if mode == "Synthetic demonstration":
+            text, filename, assembly = DEMO_GRAPH, "synthetic.graph.txt", "Synthetic"
+            st.info("Invented graph for software testing, not biological evidence.")
+        else:
+            assembly = st.selectbox("Source reference assembly", ["Unspecified", "GRCh38", "GRCh37", "Other"],
+                                    key="graph_assembly")
+            try:
+                if mode == "Upload graph file":
+                    uploaded = st.file_uploader("AA graph text file", type=["txt", "graph"], key="graph_upload")
+                    if uploaded is None:
+                        return
+                    raw, filename = uploaded.getvalue(), uploaded.name
+                else:
+                    value = st.text_input("Path to AA graph text file", key="graph_local_path")
+                    if not value.strip():
+                        return
+                    p = Path(value).expanduser()
+                    with p.open("rb") as handle:
+                        raw = handle.read(_LIMIT + 1)
+                    filename = p.name
+                if len(raw) > _LIMIT:
+                    raise ValueError("Graph file exceeds the 20 MiB explorer limit.")
+                text = raw.decode("utf-8-sig")
+            except (OSError, UnicodeError, ValueError) as exc:
+                st.error(f"Cannot read graph file: {exc}")
+                return
     try:
         graph = _parse(text, assembly)
     except ValueError as exc:
@@ -181,5 +184,5 @@ def show_graph_explorer() -> None:
     from genomeloom.graph_evidence_view import show_graph_junction_selector
     show_graph_junction_selector(
         graph_choices(matches), graph_file=filename, graph_digest=graph_text_sha256(text),
-        assembly=assembly, prefix="graph_junction",
+        assembly=assembly, prefix="graph_junction", project=project,
     )
