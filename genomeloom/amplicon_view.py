@@ -85,6 +85,8 @@ def show_amplicon_explorer() -> None:
     st.caption("Inspect externally reconstructed amplification paths and breakpoint graphs.")
     st.warning("Imported computational paths do not establish physical ecDNA localisation. "
                "This explorer does not call ecDNA; read-evidence inspection does not independently realign reads.")
+    from genomeloom.project_view import show_project_loader
+    project = show_project_loader()
     view = st.radio("Inspect", ["Reconstructed paths", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features"],
                     horizontal=True, key="amplicon_view_mode")
     if view == "Breakpoint read evidence":
@@ -93,41 +95,45 @@ def show_amplicon_explorer() -> None:
         return
     if view == "Breakpoint graph":
         from genomeloom.graph_view import show_graph_explorer
-        show_graph_explorer()
+        show_graph_explorer(project=project)
         return
     if view in ("Graph-to-path consistency", "Copy-number flow", "Integrated report", "Classifier features"):
         from genomeloom.consistency_view import show_consistency_explorer
         show_consistency_explorer(flow_only=(view == "Copy-number flow"), report_only=(view == "Integrated report"),
-                                  feature_only=(view == "Classifier features"))
+                                  feature_only=(view == "Classifier features"), project=project)
         return
-    mode = st.radio("Cycles data", ["Synthetic demonstration", "Upload cycles file", "Local cycles file"],
-                    horizontal=True, key="amplicon_source_mode")
-    if mode == "Synthetic demonstration":
-        text, filename, source, assembly = DEMO_CYCLES, "synthetic.cycles.txt", "Synthetic", "Synthetic"
-        st.info("Invented fragments and copy counts for software testing, not biological evidence.")
+    if project:
+        text, filename, source, assembly = (project["cycles_text"], project["cycles_name"],
+                                            "AmpliconArchitect", project["assembly"])
     else:
-        source = st.selectbox("Caller", ["CoRAL", "AmpliconArchitect", "Other compatible caller"],
-                              key="amplicon_caller")
-        assembly = st.selectbox("Source reference assembly", ["Unspecified", "GRCh38", "GRCh37", "Other"],
-                                key="amplicon_assembly")
-        try:
-            if mode == "Upload cycles file":
-                uploaded = st.file_uploader("Cycles text file", type=["txt", "cycles"],
-                                            key="amplicon_upload")
-                if uploaded is None:
-                    return
-                raw = uploaded.getvalue()
-                if len(raw) > _MAX_BYTES:
-                    raise ValueError("Cycles file exceeds the 20 MiB explorer limit.")
-                text, filename = raw.decode("utf-8-sig"), uploaded.name
-            else:
-                local = st.text_input("Path to cycles text file", key="amplicon_local_path")
-                if not local.strip():
-                    return
-                text, filename = _read_local(local), Path(local).name
-        except (OSError, UnicodeError, ValueError) as exc:
-            st.error(f"Cannot read cycles file: {exc}")
-            return
+        mode = st.radio("Cycles data", ["Synthetic demonstration", "Upload cycles file", "Local cycles file"],
+                        horizontal=True, key="amplicon_source_mode")
+        if mode == "Synthetic demonstration":
+            text, filename, source, assembly = DEMO_CYCLES, "synthetic.cycles.txt", "Synthetic", "Synthetic"
+            st.info("Invented fragments and copy counts for software testing, not biological evidence.")
+        else:
+            source = st.selectbox("Caller", ["CoRAL", "AmpliconArchitect", "Other compatible caller"],
+                                  key="amplicon_caller")
+            assembly = st.selectbox("Source reference assembly", ["Unspecified", "GRCh38", "GRCh37", "Other"],
+                                    key="amplicon_assembly")
+            try:
+                if mode == "Upload cycles file":
+                    uploaded = st.file_uploader("Cycles text file", type=["txt", "cycles"],
+                                                key="amplicon_upload")
+                    if uploaded is None:
+                        return
+                    raw = uploaded.getvalue()
+                    if len(raw) > _MAX_BYTES:
+                        raise ValueError("Cycles file exceeds the 20 MiB explorer limit.")
+                    text, filename = raw.decode("utf-8-sig"), uploaded.name
+                else:
+                    local = st.text_input("Path to cycles text file", key="amplicon_local_path")
+                    if not local.strip():
+                        return
+                    text, filename = _read_local(local), Path(local).name
+            except (OSError, UnicodeError, ValueError) as exc:
+                st.error(f"Cannot read cycles file: {exc}")
+                return
 
     try:
         imported = _parse(text, source, assembly)
@@ -156,7 +162,7 @@ def show_amplicon_explorer() -> None:
         st.caption("Original segment tokens: " + ", ".join(path.source_tokens))
     if view == "Path annotations":
         from genomeloom.annotation_view import show_annotation_explorer
-        show_annotation_explorer(path, assembly, filename, source)
+        show_annotation_explorer(path, assembly, filename, source, project=project)
         return
     st.plotly_chart(make_path_figure(path), use_container_width=True, key="amplicon_topology")
     rows = pd.DataFrame(fragment_rows(path))

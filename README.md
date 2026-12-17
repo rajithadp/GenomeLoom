@@ -339,6 +339,37 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   3 and feature TSVs; reports without the feature option retain schema
   version 2. HTML is a bounded preview and JSON retains the full records.
 
+### Load a local amplicon project once
+
+Open **Load a project folder (optional)** in Amplicon Explorer, enter the
+local directory and scan. Select a colocated pair named
+`<sample>_ampliconN_cycles.txt` and `<sample>_ampliconN_graph.txt` and optionally
+a conventionally named classifier profile with one exact matching row.
+Candidates from different directories remain distinct (including copies).
+Declare the assembly and original AA coordinate origin (or leave origin
+unspecified to disable spatial projection), confirm the AA pairing and,
+if using an external profile, confirm classifier pairing separately.
+
+The loaded project reuses AA texts, sample, assembly and origin in
+Reconstructed paths, Breakpoint graph, Graph-to-path consistency,
+Copy-number flow, Path annotations, Classifier features and Integrated report.
+Graph-derived BAM inspection also reuses the project origin and sample; BAM
+and annotation compatibility still require independent user declarations.
+Standalone breakpoint evidence and the existing manual workflows remain
+available. Select **Clear project** to return to manual mode or change the
+project. Clearing/loading invalidates dependent evidence snapshots.
+
+Discovery is read-only and bounded (five directory levels below the root,
+10,000 entries, 100 classifier profiles and 40 MiB aggregate profile reads,
+with a 20 MiB per-file limit). Hidden entries and symlinks are skipped during
+discovery. Only conventional colocated pairs are offered; limits, unreadable
+inputs and ambiguous profile keys are reported. This makes no claim about
+sample identity, input compatibility or the completeness of an inventory.
+AA input text is a session snapshot; classifier outputs are read on request,
+with the selected profile checksum rechecked. Clear and rescan to refresh
+the AA pair or change the profile. Project-generated reports include the
+root-relative input selections and raw file checksums in their provenance.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Optional shared local amplicon project selector: bounded AA pair and classifier profile discovery, explicit pairing and coordinate declarations, reusable session inputs across the Explorer, and project selection provenance in reports. Manual workflows retained.
+
 - Experimental Amplicon Explorer: import documented CoRAL/AmpliconArchitect cycle and linear path text, inspect ordered fragments and export TSV. This is a reconstruction viewer, not a de novo ecDNA caller.
 
 - Accept rotated legacy AA linear paths while preserving source token provenance; distinguish interval-only files from malformed inputs.

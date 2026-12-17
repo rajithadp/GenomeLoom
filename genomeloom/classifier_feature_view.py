@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import json
 from hashlib import sha256
+from pathlib import Path
 
 import pandas as pd
 import plotly.graph_objects as go
@@ -12,6 +13,7 @@ from genomeloom.annotation_view import make_annotation_figure
 from genomeloom.classifier_features import SCOPE, load_feature_run, project_classifier_feature
 from genomeloom.graph_read_evidence import graph_text_sha256
 from genomeloom.path_annotations import ORIGINS
+from genomeloom.project_inputs import PROFILE_SUFFIX, check_project_profile
 
 
 def make_reference_figure(intervals, feature, chrom):
@@ -43,7 +45,7 @@ def _frame(rows):
                                for k,v in row.items()} for row in rows]), hide_index=True)
 
 
-def show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly):
+def show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=None):
     st.warning(SCOPE)
     if assembly not in {"GRCh37", "GRCh38"}:
         st.info("Select the declared GRCh37 or GRCh38 paired-input assembly first.")
@@ -51,28 +53,44 @@ def show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph
     pair = dict(cycles_file=cycles_name, graph_file=graph_name,
                 cycles_text_sha256=graph_text_sha256(cycles_text),
                 graph_text_sha256=graph_text_sha256(graph_text), assembly=assembly)
+    if project:
+        pair["project_id"] = project["id"]
     identity = sha256(json.dumps(pair,sort_keys=True).encode()).hexdigest()
     key = "classifier_feature_snapshot"
     last = st.session_state.get(key)
     if last is not None and last["pair"] != pair:
         st.session_state.pop(key,None)
-    with st.form("classifier_features_"+identity):
-        root = st.text_input("Classifier local run directory")
-        prefix = st.text_input("Classifier output prefix")
-        sample = st.text_input("Classifier exact sample_name")
-        amp = st.text_input("Classifier exact amplicon_number")
-        declared = st.selectbox("Classifier reference assembly", ["Unspecified","GRCh37","GRCh38"])
-        version = st.text_input("Classifier version (optional)")
-        confirm = st.checkbox("Confirm this run classified the paired AA inputs with the declared sample/reference")
-        submitted = st.form_submit_button("Import classifier features")
+    if project:
+        if not project["profile_path"]:
+            st.info("No classifier profile selected. Clear the project and rescan to select one.")
+            return
+        profile = Path(project["profile_path"])
+        root, prefix = str(profile.parent), profile.name.removesuffix(PROFILE_SUFFIX)
+        sample, amp, declared = project["sample"], project["amplicon"], project["assembly"]
+        version, confirm = project["classifier_version"] or "", True
+        submitted = st.button("Import classifier features", key="project_feature_import_"+identity)
+    else:
+        with st.form("classifier_features_"+identity):
+            root = st.text_input("Classifier local run directory")
+            prefix = st.text_input("Classifier output prefix")
+            sample = st.text_input("Classifier exact sample_name")
+            amp = st.text_input("Classifier exact amplicon_number")
+            declared = st.selectbox("Classifier reference assembly", ["Unspecified","GRCh37","GRCh38"])
+            version = st.text_input("Classifier version (optional)")
+            confirm = st.checkbox("Confirm this run classified the paired AA inputs with the declared sample/reference")
+            submitted = st.form_submit_button("Import classifier features")
     if submitted:
         st.session_state.pop(key,None)
         try:
             if not root.strip() or declared != assembly or not confirm:
                 raise ValueError("Supply the local run directory, matching assembly and pairing confirmation.")
+            if project:
+                check_project_profile(project)
             data = load_feature_run(root.strip(), prefix=prefix, sample=sample, amplicon=amp,
                                     assembly=declared, confirmed=confirm,
                                     classifier_version=version or None, graph_name=graph_name)
+            if project and data["profile"]["raw_file_sha256"] != project["profile_sha256"]:
+                raise ValueError("Selected classifier profile changed; clear project and rescan.")
             st.session_state[key] = dict(pair=pair, data=data)
         except (OSError, UnicodeError, ValueError) as exc:
             st.error(f"Cannot import classifier features: {exc}")
@@ -81,7 +99,7 @@ def show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph
     if snapshot is None:
         return
     data = snapshot["data"]
-    st.caption("Last imported snapshot. Form edits apply only after importing again.")
+    st.caption("Last imported snapshot. Reimport to refresh classifier outputs.")
     st.caption(f'{data["declared_sample"]} · {data["declared_amplicon"]} · {data["declared_assembly"]}')
     options = {f["feature"]:f for f in data["features"]}
     _frame([dict(feature=f["feature"], BED_status=f["bed"]["status"],
@@ -132,9 +150,13 @@ def show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph
         chosen = st.selectbox("Path for spatial overlap",list(paths),
                               format_func=lambda i:f"Path {i} — {paths[i].topology}",
                               key="feature_overlap_path_"+identity)
-        origin = st.selectbox("Declared original AA cycles origin",[None,*ORIGINS],
-                              format_func=lambda x:x or "Unspecified (no overlap calculation)",
-                              key="feature_overlap_origin_"+identity)
+        if project:
+            origin = project["origin"]
+            st.caption("Loaded project AA origin: " + (origin or "Unspecified"))
+        else:
+            origin = st.selectbox("Declared original AA cycles origin",[None,*ORIGINS],
+                                  format_func=lambda x:x or "Unspecified (no overlap calculation)",
+                                  key="feature_overlap_origin_"+identity)
         if origin is not None:
             try:
                 overlap = project_classifier_feature(f,paths[chosen],origin=origin,

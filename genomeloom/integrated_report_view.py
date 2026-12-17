@@ -15,6 +15,7 @@ from genomeloom.integrated_report import (
 from genomeloom.junction_evidence import Settings
 from genomeloom.classifier_profiles import SCOPE as CLASSIFIER_SCOPE
 from genomeloom.classifier_features import SCOPE as FEATURE_SCOPE
+from genomeloom.project_inputs import check_project_profile
 
 
 def _frame(rows, columns=None):
@@ -26,7 +27,7 @@ def _frame(rows, columns=None):
     st.dataframe(frame.reindex(columns=columns) if columns else frame,hide_index=True)
 
 
-def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly):
+def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=None):
     st.caption("Create an exportable snapshot for one selected reported path, with all-path copy-number flow context.")
     st.warning(SCOPE)
     by_id={p.id:p for p in cycles.paths}
@@ -37,13 +38,15 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
         path_id=None
         st.info("No reported paths. The report can describe input inventory and graph capacity only.")
     synthetic=assembly=="Synthetic"
-    origin=("1-based inclusive" if synthetic else st.selectbox("Report paired-input coordinate origin",
+    origin=project["origin"] if project else ("1-based inclusive" if synthetic else st.selectbox("Report paired-input coordinate origin",
              [None,*ORIGINS],format_func=lambda x:x or "Unspecified (no spatial/read projection)",key="report_origin"))
     if synthetic:
         st.info("Invented demonstration. Annotation examples are invented; BAM scanning is disabled.")
     selection=dict(cycles_file=cycles_name,graph_file=graph_name,
                    cycles_digest=graph_text_sha256(cycles_text),graph_digest=graph_text_sha256(graph_text),
                    assembly=assembly,path_id=path_id,origin=origin)
+    if project:
+        selection["project_id"]=project["id"]
     identity=sha256(json.dumps(selection,sort_keys=True).encode()).hexdigest()
     result_key="integrated_amplicon_snapshot"
     last=st.session_state.get(result_key)
@@ -51,7 +54,7 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
         st.session_state.pop(result_key,None)
     with st.form("report_form_"+identity):
         options=bool(by_id) and not synthetic and assembly in ("GRCh37","GRCh38") and origin in ORIGINS
-        sample=st.text_input("Report declared paired-input sample",disabled=synthetic)
+        sample=project["sample"] if project else st.text_input("Report declared paired-input sample",disabled=synthetic)
         confirmed=st.checkbox("Confirm paired inputs and any selected evidence use the declared sample/reference and coordinate convention",
                               disabled=not options)
         genes=st.text_input("Report local gene GTF path (optional)",disabled=not options)
@@ -63,17 +66,30 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
         bam_assembly=st.selectbox("Report BAM assembly",["Unspecified","GRCh37","GRCh38"],disabled=not options)
         classifier_options=not synthetic and assembly in ("GRCh37","GRCh38")
         with st.expander("External AmpliconClassifier profile (optional)"):
-            st.caption("Import a local *_amplicon_classification_profiles.tsv. Enter the exact sample_name above and amplicon_number below (e.g. amplicon3, not the selected path ID). No coordinate conversion is used.")
-            classifier_file=st.text_input("Report local classification profile TSV path",disabled=not classifier_options)
-            classifier_amplicon=st.text_input("Report classifier amplicon_number",disabled=not classifier_options)
-            classifier_assembly=st.selectbox("Report classifier assembly",["Unspecified","GRCh37","GRCh38"],disabled=not classifier_options)
-            classifier_version=st.text_input("Report classifier version (optional)",disabled=not classifier_options)
-            classifier_confirmed=st.checkbox("Confirm classifier used these paired AA inputs and declared sample/reference",disabled=not classifier_options)
-            include_features=st.checkbox("Include classifier feature intervals and metadata",
-                                         disabled=not classifier_options)
-            if classifier_options:
-                st.caption("Uses the sibling outputs next to the named classifier profile; no extra file paths are needed. "
-                           "Declare the original AA coordinate origin above to also calculate feature overlap.")
+            if project:
+                classifier_file=project["profile_path"] or ""
+                classifier_amplicon=project["amplicon"]
+                classifier_assembly=project["assembly"]
+                classifier_version=project["classifier_version"] or ""
+                classifier_confirmed=bool(classifier_file)
+                if classifier_file:
+                    st.caption("Using the profile selected in the loaded project.")
+                else:
+                    st.caption("No classifier profile selected in the loaded project.")
+                include_features=st.checkbox("Include classifier feature intervals and metadata",
+                                             value=bool(classifier_file),disabled=not classifier_file)
+            else:
+                st.caption("Import a local *_amplicon_classification_profiles.tsv. Enter the exact sample_name above and amplicon_number below (e.g. amplicon3, not the selected path ID). No coordinate conversion is used.")
+                classifier_file=st.text_input("Report local classification profile TSV path",disabled=not classifier_options)
+                classifier_amplicon=st.text_input("Report classifier amplicon_number",disabled=not classifier_options)
+                classifier_assembly=st.selectbox("Report classifier assembly",["Unspecified","GRCh37","GRCh38"],disabled=not classifier_options)
+                classifier_version=st.text_input("Report classifier version (optional)",disabled=not classifier_options)
+                classifier_confirmed=st.checkbox("Confirm classifier used these paired AA inputs and declared sample/reference",disabled=not classifier_options)
+                include_features=st.checkbox("Include classifier feature intervals and metadata",
+                                             disabled=not classifier_options)
+                if classifier_options:
+                    st.caption("Uses the sibling outputs next to the named classifier profile; no extra file paths are needed. "
+                               "Declare the original AA coordinate origin above to also calculate feature overlap.")
             st.caption(CLASSIFIER_SCOPE)
         with st.expander("Report read-evidence settings"):
             a,b=st.columns(2)
@@ -97,6 +113,8 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
                 files.append((bed.strip(),"BED","Regulatory intervals"))
         demo=((DEMO_GTF,"GTF","Genes"),(DEMO_BED,"BED","Regulatory intervals")) if synthetic and by_id else ()
         try:
+            if project and classifier_file:
+                check_project_profile(project)
             settings=Settings(tolerance=int(tolerance),window=int(window),min_mapq=int(mapq),
                               min_aligned_bases=int(aligned),max_query_gap=int(gap),max_query_overlap=int(overlap))
             with st.spinner("Generating selected path report and all-path flow audit…"):
@@ -109,6 +127,13 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
                         classifier_amplicon=classifier_amplicon,classifier_assembly=classifier_assembly,
                         classifier_version=classifier_version,classifier_confirmed=classifier_confirmed,
                         include_classifier_features=classifier_options and include_features)
+                if project:
+                    if classifier_file and (report["classifier"]["status"] != "Matched" or
+                            report["classifier"]["raw_file_sha256"] != project["profile_sha256"]):
+                        raise ValueError("Selected classifier profile changed; clear project and rescan.")
+                    report["provenance"]["project_selection"] = {
+                        k:v for k,v in project.items() if k not in ("root","cycles_text","graph_text","profile_path")
+                    }
                 bundle=build_report_bundle(report)
         except (ValueError,OSError,RuntimeError,ImportError,OverflowError) as exc:
             st.error(f"Cannot generate report: {exc}")
