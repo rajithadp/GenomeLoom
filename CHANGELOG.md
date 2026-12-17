@@ -20,6 +20,10 @@
 
 - Handle condensed SA-reported alignment spans with terminal net indels while retaining strict matched endpoints for actual BAM records; prefer matching detailed partner CIGARs and label SA-only geometry as approximate.
 
+- Transfer selected discordant graph junctions and matched path occurrences (including circular closure) into the indexed BAM evidence scanner, with explicit coordinate origin, sample/assembly confirmation and graph/path provenance. No independent classification or full-path read validation.
+
+- Inspect an individual candidate's retained alignment pair on its original query axis: reference strand colours, hatched SA-only spans, junction gap/overlap, full-read and zoomed views, detailed coordinates/CIGARs and selected-read provenance JSON. No new read alignment or full molecule inference.
+
 ## 0.2.0 (2026-12-13)
 
 - GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.
@@ -36,3 +40,9 @@ First tagged release.
 - Arc ends attach to local coverage copy number when no CN segments are loaded; methylation lines break across stretches without data; the top panel is hidden when it has nothing to show.
 - Tabix-indexed bedMethyl files are queried by region when `pysam` is installed.
 
+
+- Profile eligible discordant junctions across a reported path with deduplicated oriented endpoint scans, occurrence/parallel-edge mapping, explicit unscannable and coverage states, bounded BAM inspection, provenance exports and selected-read visualisation. No full-path read phasing or ecDNA classification.
+
+- Integrated amplicon evidence report: selected-path structural and annotation checks, all-path copy-number flow context, optional bounded BAM junction profiling, explicit unavailable states and portable HTML/JSON/TSV ZIP export. No composite confidence score or ecDNA call.
+
+- Optional external AmpliconClassifier profile in integrated reports: exact user-confirmed amplicon/sample matching, independent reported flags and raw fields, provenance and explicit unavailable/ambiguous states. No new classifier or path-level assignment.

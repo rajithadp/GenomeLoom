@@ -34,5 +34,16 @@ def test_local_bam_ui(tmp_path, monkeypatch):
         "Candidate read keys": "4", "Partner geometry observed": "2", "SA link only": "2"
     }
     assert len(at.dataframe[1].value) == 4
+    selected = at.selectbox(key="junction_evidence_selected_read")
+    assert len(selected.options) == 4  # same name in two RGs remains separately selectable
+    selected.set_value(("rg1", "tag_only")).run()
+    assert not at.exception and not at.error
+    assert "SA_reported_span" in at.dataframe[2].value["coordinate_basis"].tolist()
+    at.radio(key="junction_evidence_span_view").set_value("Junction detail").run()
+    at.selectbox(key="junction_evidence_flank").set_value(100).run()
+    assert not at.exception and len(at.get("plotly_chart")) >= 1
+    at.selectbox(key="junction_evidence_selected_read").set_value(("rg1", "reverse")).run()
+    assert any("Haplotype: Conflicting" in c.value for c in at.caption)
+    assert set(at.dataframe[2].value["coordinate_basis"]) == {"record_CIGAR"}
     at.run()
     assert len(at.metric) == 3

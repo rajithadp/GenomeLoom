@@ -176,3 +176,10 @@ def show_graph_explorer() -> None:
     st.caption("Position -1 denotes an external/unknown endpoint. Reported size is retained "
                "separately from inclusive coordinate span; decimal support values are not rounded "
                "or interpreted as independently observed read counts.")
+
+    from genomeloom.graph_read_evidence import graph_choices, graph_text_sha256
+    from genomeloom.graph_evidence_view import show_graph_junction_selector
+    show_graph_junction_selector(
+        graph_choices(matches), graph_file=filename, graph_digest=graph_text_sha256(text),
+        assembly=assembly, prefix="graph_junction",
+    )

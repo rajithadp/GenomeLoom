@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 from pathlib import Path
 import pandas as pd
 import streamlit as st
@@ -9,29 +10,50 @@ import streamlit as st
 from genomeloom.junction_evidence import Endpoint, Settings, scan_bam
 
 
-def show_evidence_explorer() -> None:
-    st.header("Breakpoint read evidence")
+def show_evidence_explorer(graph_junction: dict | None = None, *,
+                           key_prefix: str = "junction_evidence") -> None:
+    result_key = f"{key_prefix}_result"
+    if graph_junction is not None:
+        previous = st.session_state.get(result_key)
+        if previous is not None and previous.get("graph_junction_selection") != graph_junction:
+            st.session_state.pop(result_key, None)
+    if graph_junction is None:
+        st.header("Breakpoint read evidence")
+    else:
+        st.markdown("**Inspect selected graph junction in BAM**")
     st.caption("Inspect direct supplementary-alignment (SA) links in an indexed local long-read BAM.")
     st.warning("Candidate alignment evidence only: no sequence realignment, variant calling, "
                "allele-frequency estimate, or proof of physical ecDNA. A zero count does not "
                "establish absence of a variant.")
-    with st.form("junction_evidence_form"):
+    form_key = f"{key_prefix}_form"
+    if graph_junction is not None:
+        # A new graph, edge, origin or path occurrence requires new declarations
+        # and a fresh compatibility confirmation.
+        form_key += "_" + sha256(json.dumps(graph_junction, sort_keys=True).encode()).hexdigest()
+    with st.form(form_key):
         local = st.text_input("Local indexed BAM path", placeholder="sample.bam")
         assembly = st.text_input("Declared reference assembly", placeholder="GRCh38")
         sample = st.text_input("Declared sample", placeholder="Sample ID")
-        st.caption("Enter the included reference base adjacent to the junction (1-based). "
-                   "L = left reference end, R = right reference end; these are not read strands.")
-        a, b = st.columns(2)
-        with a:
-            st.markdown("**Endpoint A**")
-            ca = st.text_input("Chromosome A", value="chr8")
-            pa = st.number_input("Position A (1-based)", min_value=1, value=1, step=1)
-            sa = st.selectbox("Reference end A", ["L", "R"])
-        with b:
-            st.markdown("**Endpoint B**")
-            cb = st.text_input("Chromosome B", value="chr8")
-            pb = st.number_input("Position B (1-based)", min_value=1, value=1, step=1)
-            sb = st.selectbox("Reference end B", ["R", "L"])
+        if graph_junction is None:
+            st.caption("Enter the included reference base adjacent to the junction (1-based). "
+                       "L = left reference end, R = right reference end; these are not read strands.")
+            a, b = st.columns(2)
+            with a:
+                st.markdown("**Endpoint A**")
+                ca = st.text_input("Chromosome A", value="chr8")
+                pa = st.number_input("Position A (1-based)", min_value=1, value=1, step=1)
+                sa = st.selectbox("Reference end A", ["L", "R"])
+            with b:
+                st.markdown("**Endpoint B**")
+                cb = st.text_input("Chromosome B", value="chr8")
+                pb = st.number_input("Position B (1-based)", min_value=1, value=1, step=1)
+                sb = st.selectbox("Reference end B", ["R", "L"])
+        else:
+            graph_sample = st.text_input("Declared graph sample", placeholder="Sample ID")
+            ca, pa, sa = (graph_junction[f"endpoint_a_{k}"] for k in ("chrom", "pos1", "side"))
+            cb, pb, sb = (graph_junction[f"endpoint_b_{k}"] for k in ("chrom", "pos1", "side"))
+            st.caption("Endpoints are locked to the selected graph record and coordinate origin. "
+                       "Graph sample and BAM sample declarations must match exactly.")
         with st.expander("Evidence settings"):
             x, y = st.columns(2)
             with x:
@@ -50,9 +72,15 @@ def show_evidence_explorer() -> None:
                                 "sample and reference assembly.")
         submitted = st.form_submit_button("Inspect junction")
     if submitted:
-        st.session_state.pop("junction_evidence_result", None)
+        st.session_state.pop(result_key, None)
         if not (confirmed and assembly.strip() and sample.strip()):
             st.error("Declare the sample and assembly and confirm input compatibility before scanning.")
+            return
+        if graph_junction is not None and (
+            assembly.strip() != graph_junction["graph_assembly"]
+            or not graph_sample.strip() or graph_sample.strip() != sample.strip()
+        ):
+            st.error("Graph and BAM sample and reference assembly declarations must match exactly.")
             return
         try:
             settings = Settings(tolerance=int(tolerance), window=int(window), min_mapq=int(min_mapq),
@@ -66,8 +94,12 @@ def show_evidence_explorer() -> None:
             return
         result.update(source_bam=Path(local).name, declared_assembly=assembly.strip(),
                       declared_sample=sample.strip())
-        st.session_state["junction_evidence_result"] = result
-    result = st.session_state.get("junction_evidence_result")
+        if graph_junction is not None:
+            result["graph_junction"] = dict(graph_junction, declared_graph_sample=graph_sample.strip())
+            # Retain the selector identity separately from scan-specific declarations.
+            result["graph_junction_selection"] = graph_junction
+        st.session_state[result_key] = result
+    result = st.session_state.get(result_key)
     if result is None:
         return
     aa, bb = result["endpoint_A"], result["endpoint_B"]
@@ -75,6 +107,12 @@ def show_evidence_explorer() -> None:
                f"{result['declared_assembly']} (user declarations) · "
                f"{aa['chrom']}:{aa['pos1']:,} {aa['side']} ↔ "
                f"{bb['chrom']}:{bb['pos1']:,} {bb['side']}")
+    if graph_junction is not None:
+        st.caption(f"Graph: {graph_junction['graph_file']} · line {graph_junction['graph_line']} · "
+                   f"{graph_junction['graph_coordinate_origin']} · "
+                   "Sample/assembly compatibility is user-declared, not independently established.")
+        with st.expander("Graph junction provenance"):
+            st.json(result["graph_junction"])
     st.caption("Exact contig names required. Input edits apply only after running Inspect junction again.")
     found = result["n_supporting_read_keys"]
     partner = result["n_partner_geometry_observed"]
@@ -102,8 +140,15 @@ def show_evidence_explorer() -> None:
                      "endpoint_geometry_basis", "query_direction", "endpoint_A_delta_bp", "endpoint_B_delta_bp",
                      "query_gap_bp", "early_mapq", "late_mapq"]
         st.dataframe(frame[prominent + [x for x in frame.columns if x not in prominent]], hide_index=True)
-        st.download_button("Download candidate read table (TSV)", frame.to_csv(index=False, sep="\t"),
+        export = (frame.assign(**result["graph_junction"],
+                               source_bam=result["source_bam"],
+                               declared_sample=result["declared_sample"],
+                               declared_assembly=result["declared_assembly"])
+                  if graph_junction is not None else frame)
+        st.download_button("Download candidate read table (TSV)", export.to_csv(index=False, sep="\t"),
                            "junction_candidate_reads.tsv", mime="text/tab-separated-values")
+        from genomeloom.read_evidence_view import show_read_pair_explorer
+        show_read_pair_explorer(result, key_prefix=key_prefix)
     with st.expander("Settings and scan diagnostics"):
         st.json({"settings": result["settings"], "diagnostics": result["diagnostics"]})
     st.download_button("Download complete scan report (JSON)",

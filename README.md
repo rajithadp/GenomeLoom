@@ -196,6 +196,112 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   evidence depends on the existing aligner's reported alignments.
   See the [SAM and SAM tags specifications](https://samtools.github.io/hts-specs/).
 
+  After a successful scan, **Inspect candidate read** selects a deduplicated
+  read group/name pair from the candidate table. The two retained alignment
+  spans appear on separate lanes along the original unclipped query (0-based,
+  half-open). Colour and strand labels distinguish forward/reverse reference
+  orientation; hatching marks approximate SA-only geometry. The query gap,
+  overlap, or zero-width join is highlighted, with whole-read and junction
+  zoom views. Hover and the detail table show reference coordinates (1-based,
+  inclusive), query coordinates, MAPQ, matched anchor side, and signed
+  endpoint deviations. The selected CIGARs and original partner SA summary
+  are available separately; download JSON preserves the selected read, scan
+  settings, and graph/path provenance when applicable. This is a view of
+  the scanner's retained pair, not all alignments for that read, primary/
+  supplementary flag assignment, base-level alignment, or an inferred
+  complete circular molecule. Blank query intervals are not necessarily
+  unaligned.
+
+- In **Breakpoint graph**, filter the graph and enable **Inspect a reported
+  discordant junction in BAM**. Alternatively, in **Graph-to-path
+  consistency**, select a path and enable the same option below its
+  junction checks to inspect a matched between-fragment or circular-closure
+  occurrence. Select a graph line (and path occurrence, if applicable).
+  Only discordant internal edges with distinct oriented endpoints are
+  selectable; concordant/source/identical-endpoint edges are excluded.
+  Choose the graph's coordinate origin explicitly from caller provenance
+  (0-based inclusive or 1-based inclusive); minus maps to L and plus to R,
+  and 0-based positions are incremented by one. No origin is inferred from
+  reported size. Transferred endpoints are read-only; exact contig names
+  and bounds are checked by the existing indexed BAM scanner. Graph and
+  BAM sample and GRCh37/GRCh38 assembly declarations must match before a
+  scan; these are user attestations, not inferred file pairing. The synthetic
+  example previews transfer only. Graph-derived JSON and candidate TSV
+  retain the graph line, original fields, declared origin, converted
+  endpoints and SHA-256 of parsed UTF-8 graph text; path-derived scans also
+  retain cycle text hash, path occurrence and structural audit context.
+  Parallel edges remain selectable separately but have indistinguishable
+  read geometry when endpoints coincide. Closure evidence concerns one
+  junction, not phasing, the full circular path, or physical ecDNA.
+
+- In **Graph-to-path consistency**, enable **Profile read evidence across
+  this path** after choosing a reported path. Explicitly declare the graph
+  origin and matching paired-input/BAM sample and GRCh37/GRCh38 assembly.
+  The scan plan retains every audited junction-check occurrence, including
+  tiled-fragment joins, circular closure, linear source ends, missing graph
+  checks and unsupported/invalid endpoints. Only matched discordant internal
+  edges with distinct oriented endpoints are eligible. Each unordered
+  oriented endpoint pair is scanned once per run; repeated occurrences
+  and parallel records share the scan ID and candidate counts. The canonical
+  endpoint order is independent of path traversal. A path with structural
+  discrepancies can have partial eligible checks; unmapped interiors are
+  not inferred. Declare a unique-junction budget (default 50, maximum 500);
+  exceeding it aborts the run before scanning, and each individual scan
+  retains its existing window record limit. Completed scans distinguish
+  observed partner, SA-only and no detected candidate; mapped/eligible
+  window availability is separate. Missing BAM contigs, invalid coordinates
+  and failed scans retain null counts, not zeros. Exact contig names are
+  required. Export the unique pair and occurrence TSVs and the full JSON
+  (all candidate records, settings, decoded input hashes and user-declared
+  sample/assembly). Select a completed scan and inspect its retained read
+  pair without fetching BAM records again. Counts across completed pairs
+  may share read group/name keys; the reported union is not a count of
+  path-spanning molecules. This is a set of independent pairwise alignment
+  inspections, not full-path phasing, an ecDNA score, or a classification.
+
+- Select **Integrated report** to generate one evidence snapshot for a
+  selected path in paired AA-compatible inputs. Reported topology, structural
+  junction/fragment checks and **all-path** copy-number flow are retained;
+  on selected-path capacity groups, selected traversal demand is a separate
+  contribution, not a replacement for total path demand. Optionally add
+  local GTF and BED annotation files (plain text or gzip) and an indexed
+  long-read BAM. Confirm the shared origin, sample and matching assemblies
+  explicitly before using external evidence. Annotation source bytes are
+  SHA-256 hashed and BAM provenance records filename, file size and
+  modification time (not a full BAM checksum). The existing bounded
+  path-junction scanner is invoked for this report, with no read realignment.
+  Missing, omitted, failed and partially assessed modules are explicit;
+  absent evidence is never imputed as negative ecDNA evidence. Pathless
+  inputs can generate inventory/graph-capacity reports. Download a ZIP
+  containing a portable static HTML summary (up to 50 detail rows per
+  section), full JSON and complete nonempty TSV tables. The JSON is the
+  authoritative snapshot including settings and input hashes. Candidate read
+  identifiers may be sensitive; share the ZIP only when authorized.
+  No composite score, classification or full-path phasing is inferred.
+
+
+- Optionally include an **external AmpliconClassifier profile** in the
+  integrated report. Supply its local `*_amplicon_classification_profiles.tsv`,
+  the exact classifier sample prefix in **Report declared paired-input sample**,
+  the literal amplicon index (e.g. `amplicon3`, not a path ID), and the matching
+  declared reference assembly. Confirm that classification was performed on
+  these paired AA inputs. The optional classifier version is user-declared;
+  origin is not needed to match a TSV key. Only the exact unique matching row
+  is exported, with original column names and text values, source line, source
+  file SHA-256, row/match counts and declarations. The documented minimum
+  schema is `sample_name`, `amplicon_number`,
+  `amplicon_decomposition_class`, `ecDNA+`, and `BFB+`; optional columns
+  (including newer `FAN+`, experimental counts and diagnostics) are preserved
+  without coercion. No match, ambiguous keys, malformed input, missing
+  columns and unavailable values are not interpreted as negative calls.
+  Independent classifier flags can co-occur. The prediction applies to the
+  **entire AA amplicon**, not the selected path or each circular closure.
+  GenomeLoom does not run AmpliconClassifier, infer a classification, validate
+  its predictions, or confirm physical ecDNA. See the
+  [AmpliconClassifier output documentation](https://github.com/AmpliconSuite/AmpliconClassifier#3-outputs).
+  Reports use schema version 2 with the additive `classifier` section and
+  optional classifier provenance and reported-row TSVs.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.
