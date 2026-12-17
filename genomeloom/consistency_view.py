@@ -155,3 +155,12 @@ def show_consistency_explorer(flow_only=False):
     st.dataframe(jj.drop(columns=["file","path_id"]), hide_index=True)
     _download("Download selected junction checks", _provenance(jj, cycles_name, graph_name, assembly),
               f"path_{choice}_junction_checks.tsv", "consistency_junctions_download")
+
+    from genomeloom.graph_read_evidence import path_choices, graph_text_sha256
+    from genomeloom.graph_evidence_view import show_graph_junction_selector
+    show_graph_junction_selector(
+        path_choices(graph.edges, junctions), graph_file=graph_name,
+        graph_digest=graph_text_sha256(graph_text), assembly=assembly, prefix="path_junction",
+        cycles_file=cycles_name, cycles_digest=graph_text_sha256(cycles_text),
+        path_graph_consistent=row["graph_consistent"],
+    )

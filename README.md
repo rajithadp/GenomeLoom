@@ -196,6 +196,28 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   evidence depends on the existing aligner's reported alignments.
   See the [SAM and SAM tags specifications](https://samtools.github.io/hts-specs/).
 
+- In **Breakpoint graph**, filter the graph and enable **Inspect a reported
+  discordant junction in BAM**. Alternatively, in **Graph-to-path
+  consistency**, select a path and enable the same option below its
+  junction checks to inspect a matched between-fragment or circular-closure
+  occurrence. Select a graph line (and path occurrence, if applicable).
+  Only discordant internal edges with distinct oriented endpoints are
+  selectable; concordant/source/identical-endpoint edges are excluded.
+  Choose the graph's coordinate origin explicitly from caller provenance
+  (0-based inclusive or 1-based inclusive); minus maps to L and plus to R,
+  and 0-based positions are incremented by one. No origin is inferred from
+  reported size. Transferred endpoints are read-only; exact contig names
+  and bounds are checked by the existing indexed BAM scanner. Graph and
+  BAM sample and GRCh37/GRCh38 assembly declarations must match before a
+  scan; these are user attestations, not inferred file pairing. The synthetic
+  example previews transfer only. Graph-derived JSON and candidate TSV
+  retain the graph line, original fields, declared origin, converted
+  endpoints and SHA-256 of parsed UTF-8 graph text; path-derived scans also
+  retain cycle text hash, path occurrence and structural audit context.
+  Parallel edges remain selectable separately but have indistinguishable
+  read geometry when endpoints coincide. Closure evidence concerns one
+  junction, not phasing, the full circular path, or physical ecDNA.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

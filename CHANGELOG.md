@@ -20,6 +20,8 @@
 
 - Handle condensed SA-reported alignment spans with terminal net indels while retaining strict matched endpoints for actual BAM records; prefer matching detailed partner CIGARs and label SA-only geometry as approximate.
 
+- Transfer selected discordant graph junctions and matched path occurrences (including circular closure) into the indexed BAM evidence scanner, with explicit coordinate origin, sample/assembly confirmation and graph/path provenance. No independent classification or full-path read validation.
+
 ## 0.2.0 (2026-12-13)
 
 - GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.
