@@ -48,3 +48,5 @@ First tagged release.
 - Optional external AmpliconClassifier profile in integrated reports: exact user-confirmed amplicon/sample matching, independent reported flags and raw fields, provenance and explicit unavailable/ambiguous states. No new classifier or path-level assignment.
 
 - Experimental external classifier feature browser: exact feature BED inventory and metadata import, reference interval plotting, optional original-path spatial overlap with explicit origin and standalone provenance JSON. No classifier path assignment; integrated report ZIP unchanged.
+
+- Integrated report optionally includes sibling classifier feature BEDs and metadata with exact profile consistency, selected-path spatial overlaps, and full JSON/TSV provenance (schema 3 when enabled; schema 2 retained otherwise). Existing structural, flow and read evidence is unchanged.

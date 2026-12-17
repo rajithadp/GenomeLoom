@@ -322,8 +322,22 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   cycles may be filtered or changed by the classifier and are not matched by
   cycle ID. Feature context (e.g. BFB-like) is not substituted for the separate
   amplicon classification flags. Export a standalone JSON of the imported
-  feature snapshot and optional selected overlap. This does not yet extend
-  the integrated report ZIP schema. See the [classifier output format](https://github.com/AmpliconSuite/AmpliconClassifier#3-outputs).
+  feature snapshot and optional selected overlap. See the [classifier output format](https://github.com/AmpliconSuite/AmpliconClassifier#3-outputs).
+
+- In **Integrated report**, optionally tick **Include classifier feature
+  intervals and metadata** after providing a matched classifier profile.
+  GenomeLoom locates the documented sibling files using the exact profile
+  filename prefix and parent directory; no extra paths are necessary. The
+  amplicon profile hash and matched row must be identical across the two
+  imports. All feature intervals, raw metadata records and per-source
+  provenance are included, with optional spatial overlap for the selected
+  original AA path when a coordinate origin is declared. Missing or
+  ambiguous feature evidence remains explicit, without changing other
+  report sections. Feature metadata is independent of the amplicon-level
+  classifier flags, and the feature/path overlap does not assign a
+  classification. The feature-enabled report uses additive schema version
+  3 and feature TSVs; reports without the feature option retain schema
+  version 2. HTML is a bounded preview and JSON retains the full records.
 
 ## 📁 Data Inputs
 

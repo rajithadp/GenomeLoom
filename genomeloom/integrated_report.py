@@ -24,6 +24,7 @@ from genomeloom.path_annotations import parse_features, project_features
 from genomeloom.path_read_evidence import plan_path_evidence, profile_path_evidence
 from genomeloom.junction_evidence import Settings
 from genomeloom.classifier_profiles import SCOPE as CLASSIFIER_SCOPE, match_profile_file
+from genomeloom.classifier_feature_report import build_feature_section, feature_report_tables
 
 SCOPE = ("Research inspection of caller-reported paths, numerical allocation and pairwise alignment "
          "evidence only. No independent reconstruction, read realignment, full-path phasing, "
@@ -73,12 +74,15 @@ def build_amplicon_report(cycles_text, graph_text, *, cycles_file, graph_file,
                           bam_assembly=None, confirmed=False, settings=Settings(),
                           max_unique_junctions=50, progress=None,
                           classifier_file=None, classifier_amplicon=None, classifier_assembly=None,
-                          classifier_version=None, classifier_confirmed=False):
+                          classifier_version=None, classifier_confirmed=False,
+                          include_classifier_features=False):
     """Create one immutable JSON-compatible snapshot by invoking established audits.
 
     Flow is always evaluated across ALL reported paths. Optional tracks and BAM
     scans are separately assessed, and failures never become zero support.
     Origin and compatibility declarations are required for external overlays.
+    The optional feature section discovers only the conventional siblings of
+    the matched local classifier profile, without new pairing declarations.
     """
     cycles = parse_cycles(cycles_text, source="AmpliconArchitect", assembly=assembly)
     graph = parse_graph(graph_text, assembly=assembly)
@@ -129,6 +133,11 @@ def build_amplicon_report(cycles_text, graph_text, *, cycles_file, graph_file,
                                      reported_row=None, warnings=[], error=None))
     if classifier_file:
         report["classifier"]["pairing_confirmed"] = True
+    if include_classifier_features:
+        report["schema_version"] = 3
+        report["classifier_features"] = build_feature_section(
+            classifier_file, report["classifier"], path, origin=origin,
+            assembly=assembly, graph_name=graph_file)
     index=GraphIndex(graph)
     summaries=[]
     selected_fragments,selected_junctions=[],[]
@@ -266,6 +275,16 @@ def report_summary(report):
             ("Classifier-reported BFB+ (amplicon)", raw.get("BFB+") or None),
             ("Classifier-reported FAN+ (amplicon)", raw.get("FAN+") or None),
         ])
+    feature_section = report.get("classifier_features")
+    if feature_section:
+        run = feature_section["feature_run"]
+        overlaps = feature_section["selected_path_overlaps"]
+        rows.extend([
+            ("External classifier features (reference intervals)", feature_section["status"]),
+            ("Matching classifier feature BED files", len(run["features"]) if run else None),
+            ("Selected path feature overlaps assessed", sum(x["status"]=="Assessed" for x in overlaps)
+             if run and p and report["provenance"]["coordinate_origin"] is not None else None),
+        ])
     if p and p["topology"]=="Reported cyclic path":
         occurrences=(profile or reads["plan"] or {}).get("occurrences",[])
         closure=next((x for x in occurrences if x["check_type"]=="Circular_closure"),None)
@@ -295,7 +314,8 @@ def report_tables(report):
                 annotation_fragment_map=ann["fragment_map"],annotation_pieces=ann["pieces"],
                 annotation_summaries=ann["summaries"],read_unique_scans=scan_info,
                 read_occurrences=(profile or reads["plan"] or {}).get("occurrences",[]),
-                candidate_reads=candidates)
+                candidate_reads=candidates,
+                **feature_report_tables(report.get("classifier_features")))
 
 
 def _display(v):
@@ -332,6 +352,18 @@ def render_report_html(report):
                               [{"field":k,"value":v} for k,v in tabs["classifier_provenance"][0].items()],limit=100))
         sections.append(table("External classifier reported fields (amplicon level)",
                               [{"field":k,"value":v} for k,v in (classifier["reported_row"] or {}).items()]))
+    if tabs["classifier_feature_assessment"]:
+        feature_section = report["classifier_features"]
+        sections.append(f'<p class="notice">{escape(feature_section["scope"])}</p>')
+        sections.append(table("External classifier feature import", tabs["classifier_feature_assessment"]))
+        sections.append(table("Classifier feature inventory", tabs["classifier_feature_inventory"],
+                              ["feature","bed_status","chromosomes","n_intervals","unique_reference_bp","metadata_statuses"]))
+        sections.append(table("Classifier feature overlap — selected original AA path", tabs["classifier_feature_path_summary"],
+                              ["feature","path_id","status","unique_reference_overlap_bp","path_occurrence_overlap_bp",
+                               "feature_reference_fraction","path_overlap_fraction","error"]))
+        sections.append(table("Classifier-reported feature metadata",tabs["classifier_feature_metadata"],
+                              ["feature_id","table","status","source_line","reported_row"]))
+        sections.append(table("Classifier feature metadata provenance",tabs["classifier_feature_metadata_sources"]))
     sections.append(table("Reported fragment order",tabs["ordered_fragments"],
                           ["order","segment_id","chrom","source_start","source_end","orientation","length_bp"]))
     sections.append(table("Selected path structural junctions",tabs["junction_checks"],
@@ -381,5 +413,6 @@ def build_report_bundle(report):
                 w.writerow({k:json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else v for k,v in row.items()})
             z.writestr("tables/"+name+".tsv",f.getvalue())
         z.writestr("README.txt",SCOPE+"\nHTML tables are previews. Full data and input provenance are in JSON; "
-                   "TSV null values are blank. External classifier rows, when included, are caller predictions at amplicon level. Candidate read identifiers may be sensitive.\n")
+                    "TSV null values are blank. External classifier profile rows are amplicon-level predictions; "
+                   "optional feature BEDs and spatial overlaps do not classify paths. Candidate read identifiers may be sensitive.\n")
     return output.getvalue()

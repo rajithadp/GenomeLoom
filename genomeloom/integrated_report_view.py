@@ -7,13 +7,14 @@ import pandas as pd
 import streamlit as st
 
 from genomeloom.amplicon_view import make_path_figure
-from genomeloom.annotation_view import DEMO_GTF, DEMO_BED
+from genomeloom.annotation_view import DEMO_GTF, DEMO_BED, make_annotation_figure
 from genomeloom.graph_read_evidence import ORIGINS, graph_text_sha256
 from genomeloom.integrated_report import (
     SCOPE, build_amplicon_report, build_report_bundle, report_summary, report_tables,
 )
 from genomeloom.junction_evidence import Settings
 from genomeloom.classifier_profiles import SCOPE as CLASSIFIER_SCOPE
+from genomeloom.classifier_features import SCOPE as FEATURE_SCOPE
 
 
 def _frame(rows, columns=None):
@@ -37,7 +38,7 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
         st.info("No reported paths. The report can describe input inventory and graph capacity only.")
     synthetic=assembly=="Synthetic"
     origin=("1-based inclusive" if synthetic else st.selectbox("Report paired-input coordinate origin",
-             [None,*ORIGINS],format_func=lambda x:x or "Unspecified (structure/flow only)",key="report_origin"))
+             [None,*ORIGINS],format_func=lambda x:x or "Unspecified (no spatial/read projection)",key="report_origin"))
     if synthetic:
         st.info("Invented demonstration. Annotation examples are invented; BAM scanning is disabled.")
     selection=dict(cycles_file=cycles_name,graph_file=graph_name,
@@ -68,6 +69,11 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
             classifier_assembly=st.selectbox("Report classifier assembly",["Unspecified","GRCh37","GRCh38"],disabled=not classifier_options)
             classifier_version=st.text_input("Report classifier version (optional)",disabled=not classifier_options)
             classifier_confirmed=st.checkbox("Confirm classifier used these paired AA inputs and declared sample/reference",disabled=not classifier_options)
+            include_features=st.checkbox("Include classifier feature intervals and metadata",
+                                         disabled=not classifier_options)
+            if classifier_options:
+                st.caption("Uses the sibling outputs next to the named classifier profile; no extra file paths are needed. "
+                           "Declare the original AA coordinate origin above to also calculate feature overlap.")
             st.caption(CLASSIFIER_SCOPE)
         with st.expander("Report read-evidence settings"):
             a,b=st.columns(2)
@@ -101,7 +107,8 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
                         bam_sample=bam_sample,bam_assembly=bam_assembly,settings=settings,max_unique_junctions=int(limit),
                         classifier_file=classifier_file.strip() if classifier_options and classifier_file.strip() else None,
                         classifier_amplicon=classifier_amplicon,classifier_assembly=classifier_assembly,
-                        classifier_version=classifier_version,classifier_confirmed=classifier_confirmed)
+                        classifier_version=classifier_version,classifier_confirmed=classifier_confirmed,
+                        include_classifier_features=classifier_options and include_features)
                 bundle=build_report_bundle(report)
         except (ValueError,OSError,RuntimeError,ImportError,OverflowError) as exc:
             st.error(f"Cannot generate report: {exc}")
@@ -141,6 +148,46 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
         if tables["classifier_provenance"]:
             _frame([dict(field=k,value=json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else str(v))
                     for k,v in tables["classifier_provenance"][0].items()])
+    if report.get("classifier_features"):
+        section=report["classifier_features"]
+        with st.expander("Classifier features — reference intervals and selected path",expanded=True):
+            st.caption(FEATURE_SCOPE)
+            st.caption(f"Feature import: {section['status']}")
+            if section["error"]:
+                st.warning(section["error"])
+            for warning in section["warnings"]:
+                st.warning(warning)
+            run=section["feature_run"]
+            if run:
+                _frame(tables["classifier_feature_inventory"],
+                       ["feature","bed_status","chromosomes","n_intervals","unique_reference_bp"])
+                _frame(tables["classifier_feature_path_summary"],
+                       ["feature","status","unique_reference_overlap_bp","path_occurrence_overlap_bp",
+                        "feature_reference_fraction","path_overlap_fraction","error"])
+                features={f["feature_id"]:f for f in run["features"]}
+                picked=st.selectbox("Inspect classifier feature in this snapshot",list(features),
+                                    format_func=lambda key:features[key]["feature"],
+                                    key="report_feature_choice_"+identity)
+                feature=features[picked]
+                assessment=next(o for o in section["selected_path_overlaps"] if o["feature_id"]==picked)
+                projection=assessment["projection"]
+                if projection is not None and path_id is not None:
+                    st.plotly_chart(make_annotation_figure(projection["fragments"],projection["pieces"],
+                                                            by_id[path_id].circular),
+                                    use_container_width=True,key="report_classifier_feature_overlap")
+                else:
+                    st.caption(f"Spatial overlap: {assessment['status']}")
+                _frame(feature["intervals"],["chrom","start0","end0","length_bp","source_line"])
+                for kind,label in [("basic_properties","Feature properties"),("complexity","Complexity"),
+                                   ("genes","Reported genes"),("context","Reported context"),
+                                   ("graph_links","Reported graph links")]:
+                    metadata=feature["metadata"][kind]
+                    st.markdown(f"**{label}** — {metadata['status']}")
+                    if run["metadata_sources"][kind]["error"]:
+                        st.warning(run["metadata_sources"][kind]["error"])
+                    rows=[{"import_source_line":r["source_line"],**r["reported_row"]}
+                          for r in metadata["rows"]]
+                    _frame(rows)
     with st.expander("Structural checks"):
         _frame(tables["junction_checks"],["check_type","order","vertex_a","vertex_b","status","candidate_graph_lines"])
         _frame(tables["fragment_checks"])
