@@ -302,6 +302,29 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   Reports use schema version 2 with the additive `classifier` section and
   optional classifier provenance and reported-row TSVs.
 
+- Select **Classifier features** to inspect a local AmpliconClassifier run
+  with the original paired AA files. Specify the run directory, output prefix,
+  exact sample name and literal amplicon index, matching reference assembly
+  and confirm pairing. The matching profile must be unique. Each matching
+  feature BED is retained separately, including `unknown_*` outputs.
+  BED coordinates are 0-based half-open. Reference spans union overlapping
+  rows; the original rows and raw fields remain available. Exact feature keys
+  associate basic properties, complexity (both documented and observed
+  sample/amplicon header pairs), genes, context and reported graph links.
+  Optional tables have separate missing, malformed, unmatched and ambiguous
+  states; no aliases are guessed for unknown features. Source byte hashes
+  and row numbers are included. A graph basename match is descriptive only;
+  raw paths from the classifier mapping table are never opened.
+  Optionally select an original AA path and explicitly declare its coordinate
+  origin to inspect spatial overlap. Unique reference overlap unions repeated
+  sequence; path-coordinate overlap counts traversals but unions overlapping
+  BED rows. Neither measure assigns a classifier label to the path. Annotated
+  cycles may be filtered or changed by the classifier and are not matched by
+  cycle ID. Feature context (e.g. BFB-like) is not substituted for the separate
+  amplicon classification flags. Export a standalone JSON of the imported
+  feature snapshot and optional selected overlap. This does not yet extend
+  the integrated report ZIP schema. See the [classifier output format](https://github.com/AmpliconSuite/AmpliconClassifier#3-outputs).
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

@@ -62,8 +62,10 @@ def _download(label, frame, name, key):
                        mime="text/tab-separated-values", key=key)
 
 
-def show_consistency_explorer(flow_only=False, report_only=False):
-    if report_only:
+def show_consistency_explorer(flow_only=False, report_only=False, feature_only=False):
+    if feature_only:
+        st.subheader("External classifier features")
+    elif report_only:
         st.subheader("Integrated amplicon evidence report")
     elif flow_only:
         st.subheader("Copy-number flow consistency")
@@ -76,8 +78,10 @@ def show_consistency_explorer(flow_only=False, report_only=False):
         st.warning("These checks address exact coordinate tiling and edge existence only. "
                    "They do not test copy-number flow, verify sequencing reads, "
                    "or establish physical ecDNA localization.")
-    mode = st.radio("Paired input", ["Synthetic demonstration", "Upload paired files", "Local paired files"],
-                    horizontal=True, key="consistency_source_mode")
+    modes = (["Local paired files", "Upload paired files"] if feature_only else
+             ["Synthetic demonstration", "Upload paired files", "Local paired files"])
+    mode = st.radio("Paired input", modes, horizontal=True,
+                    key="feature_pair_mode" if feature_only else "consistency_source_mode")
     if mode == "Synthetic demonstration":
         cycles_text, graph_text = DEMO_PAIRED_CYCLES, DEMO_PAIRED_GRAPH
         cycles_name, graph_name, assembly = "synthetic_cycles.txt", "synthetic_graph.txt", "Synthetic"
@@ -112,12 +116,16 @@ def show_consistency_explorer(flow_only=False, report_only=False):
                        "Confirm they are the intended pair; names alone cannot prove pairing.")
     try:
         cycles, graph = _load_pair(cycles_text, graph_text, assembly)
-        if not flow_only and not report_only:
+        if not flow_only and not report_only and not feature_only:
             summaries = _summaries(cycles_text, graph_text, assembly, cycles_name)
     except ValueError as exc:
         st.error(f"Cannot compare paired inputs: {exc}")
         return
     st.caption(f"Cycles: {cycles_name} · Graph: {graph_name} · Reference: {assembly}")
+    if feature_only:
+        from genomeloom.classifier_feature_view import show_classifier_features
+        show_classifier_features(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly)
+        return
     if report_only:
         from genomeloom.integrated_report_view import show_integrated_report
         show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly)

@@ -46,3 +46,5 @@ First tagged release.
 - Integrated amplicon evidence report: selected-path structural and annotation checks, all-path copy-number flow context, optional bounded BAM junction profiling, explicit unavailable states and portable HTML/JSON/TSV ZIP export. No composite confidence score or ecDNA call.
 
 - Optional external AmpliconClassifier profile in integrated reports: exact user-confirmed amplicon/sample matching, independent reported flags and raw fields, provenance and explicit unavailable/ambiguous states. No new classifier or path-level assignment.
+
+- Experimental external classifier feature browser: exact feature BED inventory and metadata import, reference interval plotting, optional original-path spatial overlap with explicit origin and standalone provenance JSON. No classifier path assignment; integrated report ZIP unchanged.
