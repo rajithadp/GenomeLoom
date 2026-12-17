@@ -23,6 +23,7 @@ from genomeloom.graph_read_evidence import ORIGINS, graph_text_sha256
 from genomeloom.path_annotations import parse_features, project_features
 from genomeloom.path_read_evidence import plan_path_evidence, profile_path_evidence
 from genomeloom.junction_evidence import Settings
+from genomeloom.classifier_profiles import SCOPE as CLASSIFIER_SCOPE, match_profile_file
 
 SCOPE = ("Research inspection of caller-reported paths, numerical allocation and pairwise alignment "
          "evidence only. No independent reconstruction, read realignment, full-path phasing, "
@@ -70,7 +71,9 @@ def build_amplicon_report(cycles_text, graph_text, *, cycles_file, graph_file,
                           annotation_files=(), annotation_assembly=None,
                           demo_annotations=(), bam_path=None, bam_sample=None,
                           bam_assembly=None, confirmed=False, settings=Settings(),
-                          max_unique_junctions=50, progress=None):
+                          max_unique_junctions=50, progress=None,
+                          classifier_file=None, classifier_amplicon=None, classifier_assembly=None,
+                          classifier_version=None, classifier_confirmed=False):
     """Create one immutable JSON-compatible snapshot by invoking established audits.
 
     Flow is always evaluated across ALL reported paths. Optional tracks and BAM
@@ -102,7 +105,12 @@ def build_amplicon_report(cycles_text, graph_text, *, cycles_file, graph_file,
     if not path and (annotation_files or demo_annotations or bam_path):
         raise ValueError("No reported path for annotation or BAM inspection.")
     sample = sample.strip() if sample else None
-    report = dict(schema_version=1, genomeloom_version=__version__, scope=SCOPE,
+    if classifier_file and (
+            not classifier_confirmed or not sample or not classifier_amplicon
+            or not classifier_amplicon.strip() or assembly not in ("GRCh37", "GRCh38")
+            or classifier_assembly != assembly):
+        raise ValueError("External classifier import requires exact sample/amplicon declarations, matching assembly and confirmation.")
+    report = dict(schema_version=2, genomeloom_version=__version__, scope=SCOPE,
                   provenance=dict(cycles_file=cycles_file, graph_file=graph_file,
                                   cycles_text_sha256=graph_text_sha256(cycles_text),
                                   graph_text_sha256=graph_text_sha256(graph_text),
@@ -113,6 +121,14 @@ def build_amplicon_report(cycles_text, graph_text, *, cycles_file, graph_file,
                                       n_paths=len(cycles.paths), n_graph_edges=len(graph.edges),
                                       n_source_intervals=len(cycles.intervals)),
                   selected_path=None)
+    report["classifier"] = (match_profile_file(
+        classifier_file, sample=sample, amplicon_number=classifier_amplicon.strip(),
+        assembly=classifier_assembly,
+        classifier_version=(classifier_version or "").strip() or None)
+        if classifier_file else dict(status="Not_requested", scope=CLASSIFIER_SCOPE,
+                                     reported_row=None, warnings=[], error=None))
+    if classifier_file:
+        report["classifier"]["pairing_confirmed"] = True
     index=GraphIndex(graph)
     summaries=[]
     selected_fragments,selected_junctions=[],[]
@@ -240,6 +256,16 @@ def report_summary(report):
         ("Unique junctions with no candidates detected",t["n_no_candidate_junctions"] if t and t["n_completed"] else None),
         ("Distinct candidate read keys across completed scans",t["n_unique_candidate_keys_across_completed_scans"] if t and t["n_completed"] else None),
     ]
+    classifier = report.get("classifier", {})
+    if classifier.get("status", "Not_requested") != "Not_requested":
+        raw = classifier.get("reported_row") or {}
+        rows.extend([
+            ("External classifier (amplicon level)", classifier["status"]),
+            ("Classifier-reported decomposition class (amplicon)", raw.get("amplicon_decomposition_class") or None),
+            ("Classifier-reported ecDNA+ (amplicon)", raw.get("ecDNA+") or None),
+            ("Classifier-reported BFB+ (amplicon)", raw.get("BFB+") or None),
+            ("Classifier-reported FAN+ (amplicon)", raw.get("FAN+") or None),
+        ])
     if p and p["topology"]=="Reported cyclic path":
         occurrences=(profile or reads["plan"] or {}).get("occurrences",[])
         closure=next((x for x in occurrences if x["check_type"]=="Circular_closure"),None)
@@ -255,7 +281,12 @@ def report_tables(report):
     scan_info=[{k:v for k,v in s.items() if k!="result"} for s in (profile or reads["plan"] or {}).get("scans",[])]
     candidates=[dict(scan_id=s["scan_id"],**r) for s in (profile or {}).get("scans",[])
                 for r in (s.get("result") or {}).get("support",[])]
-    return dict(summary=report_summary(report),all_path_summaries=structure["all_path_summaries"],
+    classifier = report.get("classifier", {})
+    return dict(summary=report_summary(report),
+                classifier_provenance=[{k:v for k,v in classifier.items() if k!="reported_row"}]
+                    if classifier.get("status", "Not_requested")!="Not_requested" else [],
+                classifier_reported_row=[classifier["reported_row"]] if classifier.get("reported_row") is not None else [],
+                all_path_summaries=structure["all_path_summaries"],
                 ordered_fragments=(report["selected_path"] or {}).get("ordered_fragments",[]),
                 fragment_checks=structure["fragment_checks"],junction_checks=structure["junction_checks"],
                 flow_summary=[flow["summary"]] if flow["summary"] else [],
@@ -294,6 +325,13 @@ def render_report_html(report):
                     "BAM provenance uses filename and file metadata, not a content checksum. "
                     "Annotation coverage describes reference overlap, not gene integrity. "
                     "All-path allocation and balance thresholds are numerical review conventions.</p>")
+    if tabs["classifier_provenance"]:
+        classifier = report["classifier"]
+        sections.append(f"<p class=\"notice\">{escape(classifier['scope'])}</p>")
+        sections.append(table("External classifier provenance (amplicon level)",
+                              [{"field":k,"value":v} for k,v in tabs["classifier_provenance"][0].items()],limit=100))
+        sections.append(table("External classifier reported fields (amplicon level)",
+                              [{"field":k,"value":v} for k,v in (classifier["reported_row"] or {}).items()]))
     sections.append(table("Reported fragment order",tabs["ordered_fragments"],
                           ["order","segment_id","chrom","source_start","source_end","orientation","length_bp"]))
     sections.append(table("Selected path structural junctions",tabs["junction_checks"],
@@ -343,5 +381,5 @@ def build_report_bundle(report):
                 w.writerow({k:json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else v for k,v in row.items()})
             z.writestr("tables/"+name+".tsv",f.getvalue())
         z.writestr("README.txt",SCOPE+"\nHTML tables are previews. Full data and input provenance are in JSON; "
-                   "TSV null values are blank. Candidate read identifiers may be sensitive.\n")
+                   "TSV null values are blank. External classifier rows, when included, are caller predictions at amplicon level. Candidate read identifiers may be sensitive.\n")
     return output.getvalue()

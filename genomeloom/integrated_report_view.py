@@ -13,6 +13,7 @@ from genomeloom.integrated_report import (
     SCOPE, build_amplicon_report, build_report_bundle, report_summary, report_tables,
 )
 from genomeloom.junction_evidence import Settings
+from genomeloom.classifier_profiles import SCOPE as CLASSIFIER_SCOPE
 
 
 def _frame(rows, columns=None):
@@ -59,6 +60,15 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
         bam=st.text_input("Report local indexed BAM path (optional)",disabled=not options)
         bam_sample=st.text_input("Report declared BAM sample",disabled=not options)
         bam_assembly=st.selectbox("Report BAM assembly",["Unspecified","GRCh37","GRCh38"],disabled=not options)
+        classifier_options=not synthetic and assembly in ("GRCh37","GRCh38")
+        with st.expander("External AmpliconClassifier profile (optional)"):
+            st.caption("Import a local *_amplicon_classification_profiles.tsv. Enter the exact sample_name above and amplicon_number below (e.g. amplicon3, not the selected path ID). No coordinate conversion is used.")
+            classifier_file=st.text_input("Report local classification profile TSV path",disabled=not classifier_options)
+            classifier_amplicon=st.text_input("Report classifier amplicon_number",disabled=not classifier_options)
+            classifier_assembly=st.selectbox("Report classifier assembly",["Unspecified","GRCh37","GRCh38"],disabled=not classifier_options)
+            classifier_version=st.text_input("Report classifier version (optional)",disabled=not classifier_options)
+            classifier_confirmed=st.checkbox("Confirm classifier used these paired AA inputs and declared sample/reference",disabled=not classifier_options)
+            st.caption(CLASSIFIER_SCOPE)
         with st.expander("Report read-evidence settings"):
             a,b=st.columns(2)
             with a:
@@ -88,7 +98,10 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
                         assembly=assembly,path_id=path_id,origin=origin,sample=sample if not synthetic else None,
                         confirmed=confirmed if options else False,annotation_files=files,annotation_assembly=annotation_assembly,
                         demo_annotations=demo,bam_path=bam.strip() if options and bam.strip() else None,
-                        bam_sample=bam_sample,bam_assembly=bam_assembly,settings=settings,max_unique_junctions=int(limit))
+                        bam_sample=bam_sample,bam_assembly=bam_assembly,settings=settings,max_unique_junctions=int(limit),
+                        classifier_file=classifier_file.strip() if classifier_options and classifier_file.strip() else None,
+                        classifier_amplicon=classifier_amplicon,classifier_assembly=classifier_assembly,
+                        classifier_version=classifier_version,classifier_confirmed=classifier_confirmed)
                 bundle=build_report_bundle(report)
         except (ValueError,OSError,RuntimeError,ImportError,OverflowError) as exc:
             st.error(f"Cannot generate report: {exc}")
@@ -114,6 +127,20 @@ def show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_n
     _frame([dict(measure=r["measure"],value="Not assessed / unavailable" if r["value"] is None else str(r["value"]))
             for r in report_summary(report)])
     tables=report_tables(report)
+    with st.expander("External classifier — amplicon level",expanded=bool(tables["classifier_provenance"])):
+        classifier=report["classifier"]
+        st.caption(classifier["scope"])
+        if classifier["error"]:
+            st.warning(classifier["error"])
+        for warning in classifier["warnings"]:
+            st.warning(warning)
+        if classifier["reported_row"] is not None:
+            _frame([dict(field=k,reported_value=v if v else "(blank)") for k,v in classifier["reported_row"].items()])
+        else:
+            st.caption(f"Profile status: {classifier['status']}")
+        if tables["classifier_provenance"]:
+            _frame([dict(field=k,value=json.dumps(v,ensure_ascii=False) if isinstance(v,(dict,list)) else str(v))
+                    for k,v in tables["classifier_provenance"][0].items()])
     with st.expander("Structural checks"):
         _frame(tables["junction_checks"],["check_type","order","vertex_a","vertex_b","status","candidate_graph_lines"])
         _frame(tables["fragment_checks"])

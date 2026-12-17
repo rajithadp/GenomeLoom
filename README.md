@@ -279,6 +279,29 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   identifiers may be sensitive; share the ZIP only when authorized.
   No composite score, classification or full-path phasing is inferred.
 
+
+- Optionally include an **external AmpliconClassifier profile** in the
+  integrated report. Supply its local `*_amplicon_classification_profiles.tsv`,
+  the exact classifier sample prefix in **Report declared paired-input sample**,
+  the literal amplicon index (e.g. `amplicon3`, not a path ID), and the matching
+  declared reference assembly. Confirm that classification was performed on
+  these paired AA inputs. The optional classifier version is user-declared;
+  origin is not needed to match a TSV key. Only the exact unique matching row
+  is exported, with original column names and text values, source line, source
+  file SHA-256, row/match counts and declarations. The documented minimum
+  schema is `sample_name`, `amplicon_number`,
+  `amplicon_decomposition_class`, `ecDNA+`, and `BFB+`; optional columns
+  (including newer `FAN+`, experimental counts and diagnostics) are preserved
+  without coercion. No match, ambiguous keys, malformed input, missing
+  columns and unavailable values are not interpreted as negative calls.
+  Independent classifier flags can co-occur. The prediction applies to the
+  **entire AA amplicon**, not the selected path or each circular closure.
+  GenomeLoom does not run AmpliconClassifier, infer a classification, validate
+  its predictions, or confirm physical ecDNA. See the
+  [AmpliconClassifier output documentation](https://github.com/AmpliconSuite/AmpliconClassifier#3-outputs).
+  Reports use schema version 2 with the additive `classifier` section and
+  optional classifier provenance and reported-row TSVs.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.
