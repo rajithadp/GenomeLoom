@@ -16,6 +16,10 @@
 
 - Experimental path-relative GTF gene and BED interval annotations, with explicit coordinate origin and assembly matching, repeated/reversed fragment projection, unique reference coverage and TSV exports. No gene-integrity or enhancer-target inference.
 
+- Experimental indexed-BAM breakpoint read evidence with explicit oriented endpoints, direct SA-link query-geometry filtering, deduplicated read keys, observed-partner diagnostics and auditable exports. No independent read realignment, variant calling, CRAM/VCF input, or ecDNA classification.
+
+- Handle condensed SA-reported alignment spans with terminal net indels while retaining strict matched endpoints for actual BAM records; prefer matching detailed partner CIGARs and label SA-only geometry as approximate.
+
 ## 0.2.0 (2026-12-13)
 
 - GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.
