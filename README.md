@@ -150,6 +150,22 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   Residuals, over-allocation and balance neither establish reconstruction
   completeness nor independently verify reads, breakpoints or ecDNA.
 
+- Select **Path annotations**, then select a reported path and provide
+  a GTF (gene rows only) and/or BED3+ interval file (plain text or gzip).
+  Confirm an identical declared GRCh37/GRCh38 reference and the cycles
+  coordinate origin (0-based or 1-based inclusive). GTF and BED intervals
+  become 0-based half-open; chromosome names must match exactly. No
+  liftover, build detection or aliases are assumed. The linearized
+  path view clips features to each fragment occurrence and flips strand
+  on reversed fragments; repeated segments retain separate occurrences.
+  Input records remain separate even with identical names. Unique
+  reference coverage unions overlaps; projected occurrence length counts
+  repeats. Full reference coverage does not demonstrate gene integrity,
+  regulatory activity, or physical ecDNA. BED12 blocks and extra BED
+  fields are not interpreted. TSV exports preserve source/coordinate
+  provenance. Cyclic paths are displayed from the caller-reported
+  starting point, with closure at the two ends.
+
 ## 📁 Data Inputs
 
 GenomeLoom is designed to directly read the outputs from the EPI2ME pipelines.

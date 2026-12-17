@@ -85,7 +85,7 @@ def show_amplicon_explorer() -> None:
     st.caption("Inspect externally reconstructed amplification paths and breakpoint graphs.")
     st.warning("Imported computational paths do not establish physical ecDNA localisation. "
                "This explorer does not call ecDNA or independently validate sequencing-read evidence.")
-    view = st.radio("Inspect", ["Reconstructed paths", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow"],
+    view = st.radio("Inspect", ["Reconstructed paths", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations"],
                     horizontal=True, key="amplicon_view_mode")
     if view == "Breakpoint graph":
         from genomeloom.graph_view import show_graph_explorer
@@ -149,6 +149,10 @@ def show_amplicon_explorer() -> None:
         st.info("Legacy linear path: rotated the source token list at 0+ to preserve "
                 "the continuous fragment order from source to sink. No orientations were reversed.")
         st.caption("Original segment tokens: " + ", ".join(path.source_tokens))
+    if view == "Path annotations":
+        from genomeloom.annotation_view import show_annotation_explorer
+        show_annotation_explorer(path, assembly, filename, source)
+        return
     st.plotly_chart(make_path_figure(path), use_container_width=True, key="amplicon_topology")
     rows = pd.DataFrame(fragment_rows(path))
     st.dataframe(rows, hide_index=True)
