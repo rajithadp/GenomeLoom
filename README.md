@@ -114,8 +114,15 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   successful reconstruction.
 - The caller's reported cycles are **not independently validated ecDNA calls**.
   Circular paths can also arise in chromosomal amplification architectures.
-  Read support, graph consistency, classification, genomic annotation overlays,
-  and Decoil-specific imports are planned follow-up work.
+  Read-level verification, graph-to-path consistency, classification, genomic
+  annotation overlays, and Decoil-specific imports are planned follow-up work.
+- Select **Breakpoint graph** to load an AA graph file even without a cycles
+  file. Explore caller-reported sequence and junction edges, filter by type
+  or chromosome, and export every edge with original source fields. The
+  bounded schematic graph uses vertex order, not physical distance. Reported
+  sizes and read-pair metadata are preserved, including decimal support and
+  distinct empty versus unavailable homology fields. No read-level validation
+  or ecDNA classification is performed.
 
 ## 📁 Data Inputs
 

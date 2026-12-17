@@ -8,6 +8,8 @@
 
 - Accept headerless interval-only legacy AA files as no reported paths, without inferring reconstruction success.
 
+- Experimental AA breakpoint graph import and standalone inspection, including source vertices, reported edge support, and loss-preserving edge exports.
+
 ## 0.2.0 (2026-12-13)
 
 - GenomeLoom is now an installable Python package: `pip install` gives a `genomeloom` command (starts the app) and `genomeloom-demo` (writes a synthetic dataset). The modules moved into a `genomeloom/` folder.
