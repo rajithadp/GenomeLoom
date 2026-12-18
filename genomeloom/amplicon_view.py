@@ -9,61 +9,56 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from genomeloom.amplicons import DEMO_CYCLES, ReconstructedPath, fragment_rows, parse_cycles
+from genomeloom.topology_style import (
+    chromosome_palette, occurrence_label, circular_layout, linear_layout,
+    topology_plot_config, CIRCLE_LABEL_MIN_DEGREES, LINE_LABEL_MIN_FRACTION,
+)
 
-
-_COLORS = ("#2B7A78", "#B95D7B", "#497EB0", "#8A6CB0", "#BF8540", "#529A72",
-           "#718096", "#CA6553", "#5D6A9E", "#997B51")
 _MAX_BYTES = 20 * 1024 * 1024
 
 
 def make_path_figure(path: ReconstructedPath) -> go.Figure:
     """Show reported order, orientation and proportional fragment lengths."""
-    chromosomes = sorted({f.segment.chrom for f in path.fragments})
-    palette = {c: _COLORS[i % len(_COLORS)] for i, c in enumerate(chromosomes)}
+    palette = chromosome_palette(f.segment.chrom for f in path.fragments)
     fig = go.Figure()
     offset = 0
     seen: set[str] = set()
+    label_angles, label_texts = [], []
     for i, f in enumerate(path.fragments, 1):
         s = f.segment
-        label = f"{i}: S{s.id}{f.orientation}"
+        label = occurrence_label(i, f.orientation)
         hover = (f"Fragment {i} · S{s.id}{f.orientation}<br>"
                  f"{escape(s.chrom)}:{s.start:,}–{s.end:,}<br>"
                  f"Length: {s.length_bp:,} bp<extra></extra>")
         name = escape(s.chrom)
         common = dict(name=name, legendgroup=name, showlegend=name not in seen,
-                      marker_color=palette[s.chrom], hovertemplate=hover)
+                      marker=dict(color=palette[s.chrom],
+                                  line=dict(color="#344b60" if f.orientation=="-" else "#ffffff", width=1.5)),
+                      hovertemplate=hover)
         if path.circular:
             width = 360 * s.length_bp / path.length_bp
             theta = 360 * (offset + s.length_bp / 2) / path.length_bp
-            fig.add_trace(go.Barpolar(r=[0.35], base=[0.65], theta=[theta],
-                                      width=[width * 0.97], **common))
-            # Text as a separate trace: marker positions are the path's ordering.
-            if width >= 15:
-                fig.add_trace(go.Scatterpolar(r=[1.11], theta=[theta], text=[label],
-                                              mode="text", showlegend=False,
-                                              hoverinfo="skip", textfont_size=12))
+            fig.add_trace(go.Barpolar(r=[0.36], base=[0.64], theta=[theta],
+                                      width=[width], **common))
+            if width >= CIRCLE_LABEL_MIN_DEGREES:
+                label_angles.append(theta)
+                label_texts.append(label)
         else:
             fig.add_trace(go.Bar(x=[s.length_bp], base=[offset], y=["Path"],
-                                 orientation="h", text=[label], textposition="auto",
+                                 orientation="h",
+                                 text=[label if s.length_bp/path.length_bp >= LINE_LABEL_MIN_FRACTION else ""],
+                                 textposition="inside",
                                  **common))
         seen.add(name)
         offset += s.length_bp
-    fig.update_layout(
-        height=470 if path.circular else 310,
-        margin=dict(l=25, r=25, t=30, b=35),
-        legend_title_text="Source chromosome",
-        legend=dict(orientation="h", y=-0.10),
-    )
     if path.circular:
-        fig.update_layout(polar=dict(radialaxis=dict(visible=False, range=[0, 1.28]),
-                                     angularaxis=dict(visible=False, direction="clockwise",
-                                                      rotation=90)),
-                          annotations=[dict(text=f"{path.length_bp:,} bp<br>reported cycle",
-                                            x=0.5, y=0.5, xref="paper", yref="paper",
-                                            showarrow=False)])
+        if label_texts:
+            fig.add_trace(go.Scatterpolar(r=[1.09]*len(label_texts), theta=label_angles,
+                        text=label_texts,mode="text",showlegend=False,hoverinfo="skip",
+                        textfont=dict(size=12)))
+        fig.update_layout(**circular_layout(path.length_bp, "reported cycle"))
     else:
-        fig.update_layout(barmode="overlay", xaxis_title="Position along reported path (bp)",
-                          yaxis=dict(showticklabels=False), xaxis=dict(range=[0, path.length_bp]))
+        fig.update_layout(**linear_layout(path.length_bp))
     return fig
 
 
@@ -85,22 +80,22 @@ def show_amplicon_explorer() -> None:
     st.caption("Inspect externally reconstructed amplification paths and breakpoint graphs.")
     st.warning("Imported computational paths do not establish physical ecDNA localisation. "
                "This explorer does not call ecDNA; read-evidence inspection does not independently realign reads.")
+    from genomeloom.amplicon_navigation import show_navigation, INDEPENDENT_VIEWS
+    view = show_navigation()
+    # Independent workspaces neither read nor require the shared AA project.
+    # The existing project/path snapshots stay available when returning.
+    if view in INDEPENDENT_VIEWS:
+        if view == "Cross-caller amplicon matching":
+            from genomeloom.amplicon_matching_view import show_amplicon_matching
+            st.caption("Independent graph-folder inputs; no shared AA project required.")
+            show_amplicon_matching()
+        else:
+            from genomeloom.native_workspace_view import show_native_workspace
+            st.caption("Independent caller-native inputs; no shared AA project required.")
+            show_native_workspace()
+        return
     from genomeloom.project_view import show_project_loader
     project = show_project_loader()
-    view = st.radio("Inspect", ["Reconstructed paths", "Dashboard", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features", "Integrated visualisation", "Architecture comparison", "Cross-caller amplicon matching", "Native reconstructions"],
-                    horizontal=True, key="amplicon_view_mode")
-    if view == "Cross-caller amplicon matching":
-        from genomeloom.amplicon_matching_view import show_amplicon_matching
-        if project:
-            st.caption("This view compares independent graph folders; the loaded project's single-path selection is not used.")
-        show_amplicon_matching()
-        return
-    if view == "Native reconstructions":
-        from genomeloom.native_workspace_view import show_native_workspace
-        if project:
-            st.caption("Native reconstruction inputs are independent of the loaded single-path project.")
-        show_native_workspace()
-        return
     selected_path_id = None
     if project:
         from genomeloom.consistency_view import _load_pair
@@ -204,7 +199,10 @@ def show_amplicon_explorer() -> None:
         from genomeloom.annotation_view import show_annotation_explorer
         show_annotation_explorer(path, assembly, filename, source, project=project)
         return
-    st.plotly_chart(make_path_figure(path), use_container_width=True, key="amplicon_topology")
+    st.plotly_chart(make_path_figure(path), use_container_width=True,
+                    config=topology_plot_config(), key="amplicon_topology")
+    st.caption("Labels identify occurrence number and orientation. Hover for full fragment IDs and source coordinates; "
+               "use the chart camera for SVG export.")
     rows = pd.DataFrame(fragment_rows(path))
     st.dataframe(rows, hide_index=True)
     export = rows.assign(caller=source, assembly=assembly, source_file=filename,

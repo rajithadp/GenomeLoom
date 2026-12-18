@@ -1,3 +1,4 @@
+from navigation_helpers import navigate_amplicon
 from pathlib import Path
 import pytest
 
@@ -14,7 +15,7 @@ def test_local_bam_ui(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     at = AppTest.from_file(str(app), default_timeout=30).run()
     at.sidebar.radio(key="workspace_mode").set_value("Amplicon Explorer").run()
-    at.radio(key="amplicon_view_mode").set_value("Breakpoint read evidence").run()
+    navigate_amplicon(at, "Breakpoint read evidence")
     assert not at.exception
     # Empty/unconfirmed input is blocked before scanning.
     next(b for b in at.button if b.label == "Inspect junction").click().run()

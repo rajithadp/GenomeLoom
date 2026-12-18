@@ -1,4 +1,5 @@
 """Shared report snapshot regression across the interactive visualisation and report."""
+from navigation_helpers import navigate_amplicon
 from test_graph_read_evidence import _start_app
 import test_project_inputs as fixtures
 from test_project_inputs import PREFIX
@@ -31,10 +32,10 @@ def test_visualisation_snapshot_reuse_and_invalidation(tmp_path, monkeypatch):
         at.multiselect(key="multilayer_visible_layers").set_value(["Genes","Classifier feature intervals"]).run()
         assert not at.error and not at.exception
         assert at.session_state["integrated_amplicon_snapshot"]["report"]==r
-        at.radio(key="amplicon_view_mode").set_value("Integrated report").run()
+        navigate_amplicon(at, "Integrated report")
         assert not at.error and not at.exception
         assert at.session_state["integrated_amplicon_snapshot"]["report"]==r
-        at.radio(key="amplicon_view_mode").set_value("Integrated visualisation").run()
+        navigate_amplicon(at, "Integrated visualisation")
         assert not at.error and not at.exception
         assert len(at.get("plotly_chart"))==1
         assert at.session_state["integrated_amplicon_snapshot"]["report"]==r

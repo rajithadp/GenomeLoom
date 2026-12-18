@@ -1,4 +1,5 @@
 """UI regression: load once, navigate, and report using the same sample."""
+from navigation_helpers import navigate_amplicon
 from test_graph_read_evidence import _start_app
 from test_project_inputs import SAMPLE, AMP, PREFIX, HEADER, ROW, CYCLES, GRAPH
 
@@ -29,22 +30,22 @@ def test_project_load_once_and_reuse_in_views(tmp_path, monkeypatch):
     next(x for x in at.button if x.label=="Load selected project").click().run()
     assert not at.error and not at.exception
     assert at.session_state["amplicon_project"]["sample"]==SAMPLE
-    assert at.radio(key="amplicon_view_mode").value=="Dashboard"
+    assert at.sidebar.radio(key="amplicon_view_mode").value=="Dashboard"
     assert at.selectbox(key="project_path_id").value==1
     assert not any(x.label=="Cycles data" for x in at.radio)
-    at.radio(key="amplicon_view_mode").set_value("Graph-to-path consistency").run()
+    navigate_amplicon(at, "Graph-to-path consistency")
     assert not at.error and not at.exception
     assert not any(x.label=="Paired input" for x in at.radio)
     assert {m.label:m.value for m in at.metric}["Consistent under these checks"]=="1"
-    at.radio(key="amplicon_view_mode").set_value("Breakpoint graph").run()
+    navigate_amplicon(at, "Breakpoint graph")
     assert not at.error and not at.exception
     assert not any(x.label=="Graph data" for x in at.radio)
-    at.radio(key="amplicon_view_mode").set_value("Classifier features").run()
+    navigate_amplicon(at, "Classifier features")
     next(x for x in at.button if x.label=="Import classifier features").click().run()
     assert not at.error and not at.exception
     assert not any(x.label=="Classifier exact sample_name" for x in at.text_input)
     assert {m.label:m.value for m in at.metric}["Path occurrence overlap"]=="15 bp"
-    at.radio(key="amplicon_view_mode").set_value("Integrated report").run()
+    navigate_amplicon(at, "Integrated report")
     assert not any(x.label=="Report local classification profile TSV path" for x in at.text_input)
     next(x for x in at.button if x.label=="Generate integrated evidence report").click().run()
     assert not at.error and not at.exception

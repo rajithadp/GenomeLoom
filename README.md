@@ -95,11 +95,34 @@ The app opens in your browser. Folder names you type in the sidebar are relative
 
 ## Experimental Amplicon Explorer
 
-Select **Amplicon Explorer** in the sidebar workspace selector. Start with the
-synthetic demonstration, or load a CoRAL/AmpliconArchitect cycles text file using
-the file uploader or a local path. Inspect reported circular and linear paths,
-fragment orientation and order, length, path copy count, and optional source
-metadata; export an ordered TSV. No SV or CN input is required for this view.
+Select **Amplicon Explorer** in the sidebar workspace selector. The Genome
+viewer remains a separate workspace. Choose a sidebar **Section**, then the
+**Inspect** view:
+
+| Section | Views |
+| --- | --- |
+| Explore | Reconstructed paths, Dashboard, Integrated visualisation, Path annotations, Breakpoint graph |
+| Evidence | Graph-to-path consistency, Copy-number flow, Breakpoint read evidence, Classifier features |
+| Native & compare | Native reconstructions, Architecture comparison, Cross-caller amplicon matching |
+| Report | Integrated report |
+
+The last view per section is remembered for the session, including after
+visiting the Genome viewer. Native reconstructions and cross-caller amplicon
+matching use their own inputs, without showing the shared AA project loader;
+returning to a project-based view restores the selected project path.
+Project loading still confirms pairing and opens Dashboard. No coordinate,
+abundance, evidence or report calculation is changed by navigation.
+
+In **Explore → Reconstructed paths**, start with the synthetic demonstration
+or load a CoRAL/AmpliconArchitect cycles text file using the uploader or a local
+path. Inspect reported circular and linear paths, fragment orientation and
+order, length, path copy count, and optional source metadata; export an ordered
+TSV. No SV or CN input is required for this view. The circular diagram uses
+exact proportional angular widths with thin boundaries; compact occurrence
+number/orientation labels reduce clutter, and hover and fragment tables retain
+the full identifiers. The topology camera button exports an SVG in supported
+browsers. Dashboard and Native reconstructions use the same presentation
+settings; the original Genome viewer plots are unchanged.
 
 - See the [CoRAL output format](https://github.com/AmpliconSuite/CoRAL) and
   [AmpliconArchitect cycles format](https://github.com/virajbdeshpande/AmpliconArchitect).
@@ -119,7 +142,8 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
 - The caller's reported cycles are **not independently validated ecDNA calls**.
   Circular paths can also arise in chromosomal amplification architectures.
   Sequence realignment, ecDNA classification, automatic VCF-to-junction
-  import for the read-evidence view, and Decoil-specific imports remain follow-up work.
+  import for the read-evidence view remain follow-up work. Decoil-specific
+  viewing is available in **Native & compare → Native reconstructions**.
 - Select **Breakpoint graph** to load an AA graph file even without a cycles
   file. Explore caller-reported sequence and junction edges, filter by type
   or chromosome, and export every edge with original source fields. The
@@ -446,7 +470,7 @@ compare figure data and rendered coordinates with the existing report.
 
 ### Architecture comparison (exact normalized reference traversal)
 
-Select **Architecture comparison** in Amplicon Explorer. With a loaded
+Select **Native & compare → Architecture comparison** in Amplicon Explorer. With a loaded
 project, the shared project path is input A; compare it to another path
 from that project or to a user-declared compatible external cycles file.
 Without a project, use the invented demonstration or two local/uploaded
@@ -508,7 +532,7 @@ the extracted raw graph checksums and both CoRAL inclusive origin assumptions.
 It emits separate JSON and pair TSV snapshots and reports changes in positive
 links, component membership and intersection sizes. This is an exploratory
 software replay, not proof of actual coordinate origin or specimen pairing.
-In **Amplicon Explorer → Cross-caller amplicon matching**, try the invented
+In **Amplicon Explorer → Native & compare → Cross-caller amplicon matching**, try the invented
 demonstration or choose **Local graph folders**. Supply the two directories
 containing the selected `*_graph.txt` inventories (nonrecursive). Declare
 caller, sample label, reference assembly and origin separately, retain
@@ -525,7 +549,7 @@ Re-submit to read changed graph files or declarations.
 
 ### Cross-caller junction reconciliation workspace
 
-In **Amplicon Explorer → Cross-caller amplicon matching**, run the existing
+In **Amplicon Explorer → Native & compare → Cross-caller amplicon matching**, run the existing
 graph-folder comparison, then choose **Junction reconciliation** under
 **Cross-caller workspace**. The invented demonstration works without data
 or BAM files. For local input, the two selected folders must have
@@ -632,7 +656,7 @@ validation does not establish a coordinate origin or reconstruction accuracy.
 
 ### Native reconstructions (AA / CoRAL / Decoil)
 
-In **Amplicon Explorer → Native reconstructions**, explore one caller-native
+In **Amplicon Explorer → Native & compare → Native reconstructions**, explore one caller-native
 output or compare two explicitly selected reported paths from different
 callers. Start with the invented demonstration; it includes a split,
 reverse-orientation cyclic repeat that is equivalent after normalization.
@@ -642,7 +666,9 @@ enter the local cycles text (AA/CoRAL) or reconstruction BED-like TSV
 metadata. The native viewer works without a declared coordinate origin or
 reference assembly: ordered occurrences, exact traversal-relative offsets,
 original reference fields, distinct native abundance values and proportional
-circular/linear diagrams remain available. Summary-only records remain
+circular/linear diagrams remain available. Native display choices and the last
+loaded source snapshot are retained while visiting another section; a comparison
+acknowledgment is not automatically restored. Summary-only records remain
 explicit, and JSON plus complete selected-occurrence TSV downloads preserve
 source information.
 

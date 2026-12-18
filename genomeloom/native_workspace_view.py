@@ -16,14 +16,16 @@ from genomeloom.native_workspace_data import (
 )
 from genomeloom.reconciliation_workspace_data import candidate_table, candidate_tsv, digest
 
-_COLORS=("#2B7A78","#B95D7B","#497EB0","#8A6CB0","#BF8540","#529A72",
-         "#718096","#CA6553","#5D6A9E","#997B51")
+from genomeloom.topology_style import (
+    chromosome_palette, occurrence_label, circular_layout as circle_style, linear_layout,
+    topology_plot_config, CIRCLE_LABEL_MIN_DEGREES, LINE_LABEL_MIN_FRACTION,
+)
 _COMPARE="native_workspace_comparison"
 _MAX_PLOT_FRAGMENTS=2000
 
 
 def _palette(chromosomes):
-    return {c:_COLORS[i%len(_COLORS)] for i,c in enumerate(sorted(set(chromosomes)))}
+    return chromosome_palette(chromosomes)
 
 
 def make_native_figure(inventory, record_id, *, circular_layout=None, palette=None):
@@ -48,6 +50,7 @@ def make_native_figure(inventory, record_id, *, circular_layout=None, palette=No
         groups[r["chromosome"],r["strand"]].append(r)
     fig=go.Figure()
     shown=set()
+    label_angles,label_texts=[],[]
     for (chrom,strand),items in sorted(groups.items()):
         labels=[f'{r["occurrence"]}: {escape(r["fragment_id"])}{r["strand"]}' for r in items]
         hover=[]
@@ -67,28 +70,43 @@ def make_native_figure(inventory, record_id, *, circular_layout=None, palette=No
             angles=[360*(r["path_start0"]+r["length_bp"]/2)/total for r in items]
             widths=[360*r["length_bp"]/total for r in items]
             fig.add_trace(go.Barpolar(r=[.36]*len(items),base=[.64]*len(items),theta=angles,width=widths,**common))
-            visible=[i for i,w in enumerate(widths) if w>=25]
-            if visible:
-                fig.add_trace(go.Scatterpolar(r=[1.11]*len(visible),theta=[angles[i] for i in visible],
-                    text=[labels[i] for i in visible],mode="text",textfont=dict(size=11),
-                    showlegend=False,hoverinfo="skip"))
+            for i,width in enumerate(widths):
+                if width>=CIRCLE_LABEL_MIN_DEGREES:
+                    label_angles.append(angles[i])
+                    label_texts.append(occurrence_label(items[i]["occurrence"],strand))
         else:
             fig.add_trace(go.Bar(x=[r["length_bp"] for r in items],
                 base=[r["path_start0"] for r in items],y=["Reported path"]*len(items),
-                orientation="h",text=[label if r["length_bp"]/total>=.10 else ""
-                                      for r,label in zip(items,labels)],textposition="inside",**common))
-    fig.update_layout(height=390 if circular else 230,
-        margin=dict(l=20,r=20,t=20,b=40),legend_title_text="Chromosome",
-        legend=dict(orientation="h",y=-.12),showlegend=True)
+                orientation="h",text=[occurrence_label(r["occurrence"],strand)
+                                      if r["length_bp"]/total>=LINE_LABEL_MIN_FRACTION else ""
+                                      for r in items],textposition="inside",**common))
     if circular:
-        fig.update_layout(polar=dict(radialaxis=dict(visible=False,range=[0,1.3]),
-            angularaxis=dict(visible=False,direction="clockwise",rotation=90)),
-            annotations=[dict(text=f'{total:,} bp<br>reported circle',x=.5,y=.5,xref="paper",yref="paper",
-                              showarrow=False)])
+        if label_texts:
+            fig.add_trace(go.Scatterpolar(r=[1.09]*len(label_texts),theta=label_angles,
+                text=label_texts,mode="text",textfont=dict(size=12),showlegend=False,hoverinfo="skip"))
+        fig.update_layout(**circle_style(total,"reported circle"))
     else:
-        fig.update_layout(barmode="overlay",xaxis=dict(title="Position along reported path (bp)",range=[0,total]),
-                          yaxis=dict(showticklabels=False))
+        fig.update_layout(**linear_layout(total))
     return fig
+
+
+
+# Native source snapshots are separate from temporary widget state. Retain
+# only bounded display choices when another workspace/section is shown;
+# comparison acknowledgment is deliberately not restored.
+_NATIVE_CHOICES = "native_workspace_display_choices"
+
+
+def _remembered_option(widget,label,options,*,key,**kwargs):
+    options=list(options)
+    memory=dict(st.session_state.get(_NATIVE_CHOICES,{}))
+    if key not in st.session_state and memory.get(key) in options:
+        st.session_state[key]=memory[key]
+    value=widget(label,options,key=key,**kwargs)
+    memory.pop(key,None)
+    memory[key]=value
+    st.session_state[_NATIVE_CHOICES]=dict(list(memory.items())[-32:])
+    return value
 
 
 def _load_panel(side,caller,mode,context):
@@ -150,7 +168,7 @@ def _path_selector(inv,side):
         st.info("No paths reported by this input. This does not establish absence of ecDNA.")
         return None
     label="Circular ID" if inv["declared_caller"]=="Decoil" else "Path ID"
-    return st.selectbox(f"Input {side} record",list(paths),format_func=lambda i:
+    return _remembered_option(st.selectbox,f"Input {side} record",list(paths),format_func=lambda i:
         f'{label} {i} · {paths[i]["reported_topology"]} · {paths[i]["traversal_length_bp"]:,} bp',
         key="native_ws_record_"+side+digest(source)[:18])
 
@@ -166,16 +184,18 @@ def _show_plot(inv,record,side,*,comparison=False,palette=None):
     token=digest([source_details(inv),record,comparison])[:18]
     circular=path["circular"] and not comparison
     if path["circular"] and not comparison:
-        circular=st.radio("Path layout",["Circular","Linear"],horizontal=True,
+        circular=_remembered_option(st.radio,"Path layout",["Circular","Linear"],horizontal=True,
                           key="native_ws_layout_"+token)=="Circular"
     if path["n_fragment_occurrences"]<=_MAX_PLOT_FRAGMENTS:
         st.plotly_chart(make_native_figure(inv,record,circular_layout=circular,palette=palette),
-            use_container_width=True,config=dict(displaylogo=False,scrollZoom=True),key="native_ws_plot_"+side+token)
+            use_container_width=True,config=topology_plot_config(),key="native_ws_plot_"+side+token)
     else:
         st.info("Too many occurrences for the full plot; use the complete fragment export.")
-    st.caption("Original occurrence order; colors indicate chromosomes, dark outlines indicate reverse orientation. "
-               + ("Linearized view closes at both ends." if path["circular"] and not circular else
-                  "Reported topology only; not a physical molecule."))
+    if path["n_fragment_occurrences"]<=_MAX_PLOT_FRAGMENTS:
+        st.caption("Occurrence labels show traversal order and orientation; hover for full IDs. Colors indicate chromosomes. "
+                   "Dark outlines indicate reverse orientation. The chart camera exports SVG. "
+                   + ("Linearized view closes at both ends." if path["circular"] and not circular else
+                      "Reported topology only; not a physical molecule."))
 
 
 def _paged(rows,key):
@@ -295,14 +315,14 @@ def _comparison(a,b,aid,bid,mode):
 def show_native_workspace():
     st.header("Native reconstructions")
     st.caption(SCOPE)
-    mode=st.radio("Native reconstruction inputs",["Invented demonstration","Local reconstruction files"],
+    mode=_remembered_option(st.radio,"Native reconstruction inputs",["Invented demonstration","Local reconstruction files"],
                   horizontal=True,key="native_ws_input_mode")
     if mode=="Invented demonstration":
         st.info("Invented AA-compatible and Decoil records with defined coordinates and a split/reversed repeat example. "
                 "No real sample or external caller accuracy is represented.")
-    task=st.radio("Native workspace",["Explore one reconstruction","Compare two reported paths"],
+    task=_remembered_option(st.radio,"Native workspace",["Explore one reconstruction","Compare two reported paths"],
                   horizontal=True,key="native_ws_task")
-    caller_a=st.selectbox("Input A caller",CALLERS,key="native_ws_caller_A")
+    caller_a=_remembered_option(st.selectbox,"Input A caller",CALLERS,key="native_ws_caller_A")
     a=_load_panel("A",caller_a,mode,"primary")
     if a is None:
         return
@@ -313,7 +333,7 @@ def show_native_workspace():
             _show_plot(a,aid,"A")
         _details(a,aid,"A")
         return
-    caller_b=st.selectbox("Input B caller",[c for c in CALLERS if c!=caller_a],
+    caller_b=_remembered_option(st.selectbox,"Input B caller",[c for c in CALLERS if c!=caller_a],
                           key="native_ws_caller_B_"+caller_a)
     b=_load_panel("B",caller_b,mode,digest(source_details(a)))
     if b is None:

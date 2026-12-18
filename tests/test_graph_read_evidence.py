@@ -1,3 +1,4 @@
+from navigation_helpers import navigate_amplicon
 from dataclasses import replace
 from pathlib import Path
 
@@ -102,7 +103,7 @@ def _start_app(tmp_path, monkeypatch, view):
     monkeypatch.chdir(tmp_path)
     at = AppTest.from_file(str(app), default_timeout=30).run()
     at.sidebar.radio(key="workspace_mode").set_value("Amplicon Explorer").run()
-    at.radio(key="amplicon_view_mode").set_value(view).run()
+    navigate_amplicon(at, view)
     return at
 
 

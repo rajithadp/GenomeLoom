@@ -1,3 +1,4 @@
+from navigation_helpers import navigate_amplicon
 from pathlib import Path
 import pytest
 
@@ -13,7 +14,7 @@ def test_paired_consistency_view_and_local_inputs(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     at = AppTest.from_file(str(app), default_timeout=30).run()
     at.sidebar.radio(key="workspace_mode").set_value("Amplicon Explorer").run()
-    at.radio(key="amplicon_view_mode").set_value("Graph-to-path consistency").run()
+    navigate_amplicon(at, "Graph-to-path consistency")
     assert not at.exception and not at.error
     assert len(at.metric)==3
     assert all(at.dataframe[0].value["graph_consistent"])
@@ -35,5 +36,5 @@ def test_paired_consistency_view_and_local_inputs(tmp_path, monkeypatch):
     at.text_input(key="consistency_cycles_local").set_value(str(other)).run()
     assert not at.exception and not at.error
     assert any("No reconstructed paths reported" in x.value for x in at.info)
-    at.radio(key="amplicon_view_mode").set_value("Breakpoint graph").run()
+    navigate_amplicon(at, "Breakpoint graph")
     assert not at.exception and not at.error

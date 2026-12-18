@@ -1,5 +1,6 @@
 """Interactive regression for the independent native reconstruction workspace."""
 import pytest
+from navigation_helpers import navigate_amplicon
 
 from test_graph_read_evidence import _start_app
 from genomeloom.native_workspace_data import DEMO_BED, DEMO_SUMMARY, demo_inventory
@@ -49,6 +50,13 @@ def test_native_local_unresolved(tmp_path,monkeypatch):
     assert "reference_start0" not in rows.columns
     assert len(rows)==4
     assert any("Original coordinate origin: Unresolved" in x.value for x in at.caption)
+    labeled(at.selectbox,"Input A record").set_value("18").run()
+    navigate_amplicon(at,"Dashboard")
+    navigate_amplicon(at,"Native reconstructions")
+    assert not at.error and not at.exception
+    assert at.radio(key="native_ws_input_mode").value=="Local reconstruction files"
+    assert labeled(at.selectbox,"Input A record").value=="18"
+    assert labeled(at.metric,"Reported traversal length").value=="1,000 bp"
     labeled(at.text_input,"Input A local reconstruction BED/TSV path").set_value(str(bed)+".missing")
     labeled(at.button,"Load input A").click().run()
     assert at.error and not at.exception
@@ -63,6 +71,10 @@ def test_native_plot_exact_offsets():
     ring=make_native_figure(a,"0")
     assert sum(sum(x.width) for x in ring.data if x.type=="barpolar")==pytest.approx(360)
     assert sum(len(x.width) for x in ring.data if x.type=="barpolar")==4
+    labels=[label for trace in ring.data if trace.type=="scatterpolar" for label in trace.text]
+    assert set(labels)=={"1-","2-","3+","4-"}
+    assert ring.layout.height==500
+    assert sum(len(x.hovertext) for x in ring.data if x.type=="barpolar")==4
     linear=make_native_figure(a,"0",circular_layout=False)
     assert sorted((start,start+width) for x in linear.data for start,width in zip(x.base,x.x))==[
         (0,500),(500,1500),(1500,2000),(2000,2500)]
