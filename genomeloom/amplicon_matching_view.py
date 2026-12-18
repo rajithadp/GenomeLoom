@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from html import escape
+from pathlib import Path
 import json
 
 import pandas as pd
@@ -126,6 +127,16 @@ def _render(snapshot):
                        "genomeloom_amplicon_matching_pairs.tsv",mime="text/tab-separated-values",key="match_tsv")
 
 
+def _show_results(snapshot, *, folders=None, demo=False, generation=0):
+    task=st.radio("Cross-caller workspace",["Amplicon matching","Junction reconciliation"],
+                  horizontal=True,key="match_workspace_task")
+    if task=="Amplicon matching":
+        _render(snapshot)
+    else:
+        from genomeloom.reconciliation_workspace_view import show_reconciliation_workspace
+        show_reconciliation_workspace(snapshot,folders=folders,demo=demo,generation=generation)
+
+
 def show_amplicon_matching():
     st.header("Cross-caller amplicon matching")
     st.caption(SCOPE)
@@ -133,7 +144,7 @@ def show_amplicon_matching():
                   horizontal=True,key="match_mode")
     if mode=="Synthetic demonstration":
         st.info("Invented data show a many-to-one group, one-to-one group and unmatched records.")
-        _render(demo_snapshot())
+        _show_results(demo_snapshot(),demo=True)
         return
     with st.form("matching_input_form"):
         ca,cb=st.columns(2)
@@ -148,21 +159,29 @@ def show_amplicon_matching():
         submitted=st.form_submit_button("Compare graph inventories",type="primary")
     if submitted:
         st.session_state.pop(_SNAPSHOT,None)
+        st.session_state.pop("match_submitted_folders",None)
+        from genomeloom.reconciliation_workspace_view import clear_workspace
+        clear_workspace()
         st.session_state.pop("match_scenario",None)
         try:
             if not confirmed or not all(a) or not all(b):
                 raise ValueError("Complete both graph folders, caller/sample labels, assembly and origin declarations, and acknowledge scope.")
+            folders={"A":str(Path(a[0]).expanduser().resolve()),
+                     "B":str(Path(b[0]).expanduser().resolve())}
             with st.spinner("Comparing all graph footprint pairs…"):
-                ga,gb=load_graph_directory(a[0]),load_graph_directory(b[0])
+                ga,gb=load_graph_directory(folders["A"]),load_graph_directory(folders["B"])
                 snapshot=matching_snapshot(ga,gb,caller_a=a[1],caller_b=b[1],
                     sample_a=a[2],sample_b=b[2],assembly_a=a[3],assembly_b=b[3],
                     origin_a=a[4],origin_b=b[4],provenance=provenance,
                     origin_confirmed=verified,confirmed=confirmed,compare_alternate=alternate)
             st.session_state[_SNAPSHOT]=snapshot
+            st.session_state["match_submitted_folders"]=folders
+            st.session_state["match_generation"]=st.session_state.get("match_generation",0)+1
         except (OSError,ValueError,UnicodeError) as exc:
             st.error(f"Cannot compare graph inventories: {exc}")
             return
     snapshot=st.session_state.get(_SNAPSHOT)
     if snapshot is not None:
         st.caption("Results reflect the last successful submitted comparison. Submit again to include folder or form changes.")
-        _render(snapshot)
+        _show_results(snapshot,folders=st.session_state.get("match_submitted_folders"),
+                      generation=st.session_state.get("match_generation",0))

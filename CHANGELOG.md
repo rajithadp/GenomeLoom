@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add an integrated junction reconciliation workspace within cross-caller amplicon matching: same-stem selected-group source loading with graph checksum recheck, exact/near candidate links, compact tables and source-occurrence drilldown, alternate-origin replay, optional dataset-scoped BAM inspections and reproducible JSON/TSV export. Scope remains exploratory; original Genome Browser and default matching view unchanged.
+
 - Add dataset-scoped junction evidence reconciliation with explicit retained-side to alignment-end conversion, exact coordinate scan reuse, separate near-coordinate inquiries, dataset-specific provenance, optional other-caller coordinate queries in the same BAM and within-dataset read-key overlap. Includes real geometry replay and separate invented indexed-BAM validation. No paired-end support, pooled evidence score, biological consensus or Genome Browser changes.
 
 - Add bounded all-candidate junction proximity and coordinate-origin sensitivity with exact/near oriented and coordinate-near orientation-discordant categories, both endpoint mappings, source-transition lineage identities and independent Cartesian replay across declared windows. Preserve unassessed groups; no nearest assignment, inferred uncertainty, biological confidence score or origin selection.

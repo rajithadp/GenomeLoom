@@ -523,6 +523,57 @@ snapshot. JSON preserves both scenarios and checksums; TSV always includes
 every pair in the displayed scenario, regardless of the visible table filter.
 Re-submit to read changed graph files or declarations.
 
+### Cross-caller junction reconciliation workspace
+
+In **Amplicon Explorer → Cross-caller amplicon matching**, run the existing
+graph-folder comparison, then choose **Junction reconciliation** under
+**Cross-caller workspace**. The invented demonstration works without data
+or BAM files. For local input, the two selected folders must have
+AmpliconArchitect/CoRAL `*_graph.txt` files and corresponding
+`*_cycles.txt` files sharing each stem. Choose a coordinate scenario and an
+overlap-connected group, confirm the cycles/graph/source conventions, and
+build the comparison. The app reads only the selected group's files,
+rechecks its graph checksums against the last submitted matching snapshot,
+and records the cycles checksums. File pairing remains user-attested;
+this is not a graph-to-path consistency or biological pairing check.
+Changed matching inventories require a fresh graph comparison.
+
+The junction proximity control is independent of the BAM scan settings.
+The summary shows exact oriented, near oriented and orientation-discordant
+candidate pairs. Small candidate sets have a two-column link diagram with
+all candidate relationships; larger sets use the filterable paginated
+table. All reported junction keys (including keys with no candidate) and
+source transition occurrences are accessible separately. The optional
+alternative-origin summary uses identical overlap group membership and
+the same loaded source bytes; it does not select an origin. Unmatched and
+empty-path groups stay unassessed. The comparison JSON includes all
+source-qualified junction occurrences, candidate mappings, declarations,
+source checksums and available origin comparison; the TSV contains all
+candidate pairs regardless of the visible table filter.
+
+Optionally inspect one or two local indexed **unpaired long-read BAMs**
+using the dataset-scoped evidence engine. Declare the linkage to each
+source sample/reference, record a provenance note and explicitly accept
+the displayed coordinate assumptions. Other-caller coordinates are
+optional additional questions in that BAM, not the other caller's read
+evidence. The view reports completed queries, coverage, candidate counts
+and same-dataset read-key overlap separately per BAM; export the complete
+dataset evidence JSON if needed. No scans run without submission, and
+changing the group, scenario or proximity window invalidates the displayed
+BAM result. The invented demonstration never reads a real BAM. There is
+no paired-end evidence integration, consensus, reconstruction or
+physical ecDNA validation. The original Genome Browser remains unchanged.
+Decoil's native import engine is separate; this graph-folder workspace
+currently accepts AA/CoRAL only.
+
+`validate_reconciliation_workspace.py` replays the UI data workflow on
+the existing AA–CoRAL matching, disagreement and query-plan validation
+outputs for both origins and an explicitly selected matching proximity
+window. It compares all selected group records, source checksums, complete
+candidate/endpoint mapping inventories and JSON/TSV exports. No downloads
+or real BAM scans are required. Streamlit AppTest regressions exercise the
+invented workflow and small local indexed-BAM fixture.
+
 ### Decoil reconstruction import (experimental parser)
 
 The `genomeloom.decoil_import` module reads the ordered Decoil reconstruction
