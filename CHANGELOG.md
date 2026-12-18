@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Support explicit CoRAL `Path=` linear records alongside `Cycle=` records, retaining source labels and the original fields through unified architecture import and checking exact independent mixed-record inventory. Legacy AA source/sink and duplicate-ID checks remain in force.
+
+- Add a caller-independent architecture snapshot engine for AA/CoRAL cycles and Decoil reconstructions, preserving native IDs, ordered occurrences, source checksums and separate abundance semantics. Explicit unresolved/assumed/user-attested origin declarations, reusable canonical geometry and junction occurrence representation; checksum-pinned real-inventory replay validator. General Genome Browser unchanged; no caller pairing or consensus.
+
 - Add caller-native Decoil reconstruction and optional summary TSV import with exact source provenance, ordered fragment occurrences, compound IDs, explicit summary matching and length/abundance consistency checks. Includes a checksum-pinned published-example validation script. No coordinate-origin inference, AA copy-count conversion, or new reconstruction.
 
 - Add an independent cross-caller amplicon matching view with a local two-folder workflow, complete pairwise similarity matrix, positive-overlap components, uncertainty and origin sensitivity, and reproducible JSON/TSV downloads. The view does not select a preferred caller or a physical molecule.

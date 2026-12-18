@@ -105,6 +105,10 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   [AmpliconArchitect cycles format](https://github.com/virajbdeshpande/AmpliconArchitect).
 - Source coordinates are preserved; lengths count inclusive first/last bases and
   repeated segments. Choose the source reference assembly; no assembly is inferred.
+- CoRAL cycle files may mix explicit `Path=` linear records and `Cycle=`
+  records. Both record labels are preserved; explicit `Path=` records must
+  have valid linear source/sink markers. Duplicate IDs across either label
+  and conflicting identifier fields are rejected, not silently merged.
 - Legacy AA linear paths with a single adjacent 0-/0+ pair in cyclic token
   order are normalized to start at 0+ and end at 0-. Fragment orientation and
   multiplicity are preserved; original tokens and normalization status are
@@ -543,6 +547,37 @@ Run it with `--root` pointing to the directory containing the published
 directory supplied via `--out`. No Decoil installation, genome FASTA or BAM
 is required. The report is a software import validation, not a reconstruction
 accuracy benchmark.
+
+### Unified caller-independent architecture model (experimental engine)
+
+The `genomeloom.unified_architecture` module provides caller-native adapters
+for AmpliconArchitect/CoRAL cycles and Decoil reconstruction TSVs. It keeps
+ordered native fragment occurrences, raw paths and abundance fields,
+source checksums, and separately declared sample and reference assembly.
+Native identifiers are never equated across caller inventories.
+For unresolved coordinate declarations no normalized geometry is generated.
+For an explicitly declared origin, geometry is represented as ordered
+0-based half-open reference spans with cumulative traversal offsets, then
+collinear-normalized blocks, orientation/rotation canonical blocks, and
+oriented junction occurrence inventories using the existing architecture
+comparison functions. AA and CoRAL support inclusive origins; for Decoil
+both possible half-open origins can be replayed as explicit hypotheses.
+A user-attested origin requires a provenance note; the application does
+not verify that note. Published toy example record 10679429 gives no
+software version, so its original coordinate origin remains unresolved.
+Reported AA path copy counts, Decoil estimated proportions and Decoil
+fragment coverage remain different fields. No sample pairing, annotation
+of a biological molecule, de novo reconstruction, or cross-caller
+consensus is inferred. This is a separate ecDNA analysis engine; the
+general Genome Browser interface is unchanged.
+
+`validate_unified_architecture.py` replays the previously extracted
+COLO320DM AA/CoRAL cycle inventories against their manifest and existing
+geometry implementation, and independently checks the checksum-pinned
+Decoil toy example under unresolved and two explicitly exploratory origin
+declarations. Supply `--cross-caller-root`, `--decoil-root` and `--out`.
+The two real datasets are not compared as matched specimens, and this
+validation does not establish a coordinate origin or reconstruction accuracy.
 
 ### All-path architecture reconciliation
 

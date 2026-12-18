@@ -66,16 +66,26 @@ def normalize_path(path: ReconstructedPath, origin: str) -> tuple[Span, ...]:
     """
     if not path.fragments or len(path.fragments) > MAX_FRAGMENTS:
         raise ValueError(f"Comparison requires 1–{MAX_FRAGMENTS:,} fragment occurrences per path.")
+    spans = tuple(Span(r["chrom"], r["reference_start0"], r["reference_end0"], r["orientation"])
+                  for r in fragment_positions(path, origin))
+    return normalize_spans(spans, path.circular, expected_length=path.length_bp)
+
+
+def normalize_spans(spans, circular, *, expected_length):
+    """Caller-independent collinear merge of already normalized oriented spans."""
+    if not spans or len(spans) > MAX_FRAGMENTS:
+        raise ValueError(f"Comparison requires 1–{MAX_FRAGMENTS:,} fragment occurrences per path.")
     out = []
-    for r in fragment_positions(path, origin):
-        x = Span(r["chrom"],r["reference_start0"],r["reference_end0"],r["orientation"])
+    for x in spans:
+        if x.start0 < 0 or x.end0 <= x.start0 or x.orientation not in ("+", "-"):
+            raise ValueError("Invalid normalized oriented span.")
         if out and _contiguous(out[-1], x):
             out[-1] = _merge(out[-1], x)
         else:
             out.append(x)
-    if path.circular and len(out) > 1 and _contiguous(out[-1], out[0]):
+    if circular and len(out) > 1 and _contiguous(out[-1], out[0]):
         out[0] = _merge(out.pop(), out[0])
-    if sum(s.length for s in out) != path.length_bp:
+    if sum(s.length for s in out) != expected_length:
         raise ValueError("Normalization changed reported traversal length.")
     return tuple(out)
 
