@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add a native reconstruction workspace for AA, CoRAL and Decoil with proportional ordered circular/linear plots, original-coordinate viewing without inferred origin, separate caller-native abundance, complete occurrence export and explicitly declared selected-path cross-format canonical geometry and junction comparisons. The published Decoil toy replay and invented comparisons are separate; no real-specimen Decoil pairing, BAM scan, consensus or Genome Browser change.
+
 - Add an integrated junction reconciliation workspace within cross-caller amplicon matching: same-stem selected-group source loading with graph checksum recheck, exact/near candidate links, compact tables and source-occurrence drilldown, alternate-origin replay, optional dataset-scoped BAM inspections and reproducible JSON/TSV export. Scope remains exploratory; original Genome Browser and default matching view unchanged.
 
 - Add dataset-scoped junction evidence reconciliation with explicit retained-side to alignment-end conversion, exact coordinate scan reuse, separate near-coordinate inquiries, dataset-specific provenance, optional other-caller coordinate queries in the same BAM and within-dataset read-key overlap. Includes real geometry replay and separate invented indexed-BAM validation. No paired-end support, pooled evidence score, biological consensus or Genome Browser changes.
