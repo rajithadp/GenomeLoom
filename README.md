@@ -656,6 +656,61 @@ biological thresholds. The origin scenarios remain exploratory and
 neither is preferred by maximizing agreement. Output JSON and summary TSV
 are written to `--out`. No Genome Browser or UI changes.
 
+### Dataset-scoped junction evidence reconciliation (experimental engine)
+
+The `genomeloom.junction_reconciliation_evidence` engine prepares a
+BAM-free scan inventory from a declared-coordinate junction disagreement
+snapshot and its proximity candidates. An interbase boundary with retained
+sequence on the right maps to the 1-based included base **boundary + 1**
+and BAM alignment end **L**; a boundary retaining sequence on the left
+maps to included base **boundary** and alignment end **R**. Identical
+oriented endpoints and invalid included bases remain explicitly ineligible.
+All original side-specific junction lineages and occurrence counts are
+retained. Exact common coordinates reuse one query within a dataset;
+different nearby or differently oriented coordinates are separate queries.
+
+For actual scans, declare each local indexed unpaired long-read BAM
+individually using `DatasetDeclaration` (dataset ID, linked source side,
+sample, assembly and an explicit provenance note). The linked side is
+user-attested, not inferred from read names or sample labels. The sample
+and reference assembly declarations must match that source. This explicit
+acknowledgement includes the normalized coordinate assumptions. The
+default is to inspect only the linked caller's coordinates; opting into
+`include_other_side=True` allows other-caller coordinate questions in the
+**same BAM**, without asserting anything about the other specimen.
+The same physical BAM cannot be registered twice within a run. File
+metadata and available BAM header read groups are recorded, not a full
+BAM-content checksum or proof of specimen identity. No remote BAM
+retrieval or indexing is performed.
+
+`inspect_junction_datasets` reuses the bounded direct SA-link scanner and
+retains complete scan results, failure/coverage status and a per-dataset
+candidate query table. The proximity window and BAM endpoint tolerance
+are independent explicit parameters. For two completed coordinate
+queries within a BAM, candidate read-key overlap is recorded (the same
+exact scan is explicitly labelled). This avoids mistaking shared reads
+for independent votes. It does not identify independent molecules or
+transfer evidence between datasets. A bounded read-key overlap calculation
+can be unavailable even when both scans completed. Separate datasets
+are never pooled, and their read names, counts and caller-native
+abundances are not treated as comparable confidence scores. Paired-end
+read evidence is not handled by this scanner; a paired-end AA dataset
+should not be supplied as an unpaired long-read dataset. Unrequested,
+unavailable, no-coverage and no-candidate results remain distinct.
+
+`validate_junction_reconciliation_evidence.py` reads the existing two
+AA–CoRAL junction disagreement snapshots from `--root`. It independently
+replays included-base/end conversion and native occurrence counts for
+both exploratory origins, retaining unmatched components. No BAM is
+associated with these real reported architectures. A separate, clearly
+invented indexed-BAM fixture uses two tiny temporary datasets to validate
+direct scanner replay, exact scan reuse, separate near queries, overlapping
+read keys and unrequested evidence; no downloads are needed. It writes
+the real coordinate plan JSON, an invented-only evidence JSON and a compact
+summary TSV to `--out`. This is software validation, not biological
+validation of disagreement or reconstruction accuracy. No UI or general
+Genome Browser changes.
+
 ### All-path architecture reconciliation
 
 In **Architecture comparison**, select **Entire path inventories**. The

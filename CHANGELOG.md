@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add dataset-scoped junction evidence reconciliation with explicit retained-side to alignment-end conversion, exact coordinate scan reuse, separate near-coordinate inquiries, dataset-specific provenance, optional other-caller coordinate queries in the same BAM and within-dataset read-key overlap. Includes real geometry replay and separate invented indexed-BAM validation. No paired-end support, pooled evidence score, biological consensus or Genome Browser changes.
+
 - Add bounded all-candidate junction proximity and coordinate-origin sensitivity with exact/near oriented and coordinate-near orientation-discordant categories, both endpoint mappings, source-transition lineage identities and independent Cartesian replay across declared windows. Preserve unassessed groups; no nearest assignment, inferred uncertainty, biological confidence score or origin selection.
 
 - Add caller-independent exact oriented junction disagreement graphs, preserving source-qualified path incidence, repeated transitions, cyclic closure and caller-native abundance. Shared/caller-only/unassessed relationships have explicit exploratory scope. Includes independent source transition replay of previously validated AA–CoRAL overlap groups under both coordinate scenarios; no read support or consensus claim, no Genome Browser changes.
