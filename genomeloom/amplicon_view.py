@@ -87,14 +87,20 @@ def show_amplicon_explorer() -> None:
                "This explorer does not call ecDNA; read-evidence inspection does not independently realign reads.")
     from genomeloom.project_view import show_project_loader
     project = show_project_loader()
+    view = st.radio("Inspect", ["Reconstructed paths", "Dashboard", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features", "Integrated visualisation", "Architecture comparison", "Cross-caller amplicon matching"],
+                    horizontal=True, key="amplicon_view_mode")
+    if view == "Cross-caller amplicon matching":
+        from genomeloom.amplicon_matching_view import show_amplicon_matching
+        if project:
+            st.caption("This view compares independent graph folders; the loaded project's single-path selection is not used.")
+        show_amplicon_matching()
+        return
     selected_path_id = None
     if project:
         from genomeloom.consistency_view import _load_pair
         from genomeloom.dashboard_view import select_project_path
         cycles, graph = _load_pair(project["cycles_text"], project["graph_text"], project["assembly"])
         selected_path_id = select_project_path(project, cycles)
-    view = st.radio("Inspect", ["Reconstructed paths", "Dashboard", "Breakpoint graph", "Graph-to-path consistency", "Copy-number flow", "Path annotations", "Breakpoint read evidence", "Integrated report", "Classifier features", "Integrated visualisation", "Architecture comparison"],
-                    horizontal=True, key="amplicon_view_mode")
     if view == "Architecture comparison":
         from genomeloom.architecture_view import show_architecture_comparison
         show_architecture_comparison(project=project,selected_path_id=selected_path_id)

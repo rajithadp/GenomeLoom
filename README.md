@@ -477,6 +477,48 @@ and discriminates repeated traversals and changed topology using
 transformed variants of a declared existing input. These are software
 checks, not a comparison of independent caller reconstructions.
 
+### Cross-caller amplicon candidate matching (experimental numerical engine)
+
+The `genomeloom.amplicon_matching` module compares complete inventories of
+AA-compatible graph sequence-edge footprints before comparing individual paths.
+An input record is identified by its graph filename, not by an assumed common
+amplicon number. Declare both reference assemblies, original inclusive
+coordinate origins, caller labels and specimen-pairing status. Unverified
+specimen pairing and exploratory coordinate assumptions are explicitly retained
+in the result. No liftover or chromosome-name aliasing is performed.
+
+Sequence endpoints are normalized to 0-based half-open intervals then unioned
+per chromosome; overlapping, repeated and adjacent edges are counted only
+once. Reported Size, read counts, copy number, breakpoint links and path order
+are not interpreted by this module. Each pair reports unique reference lengths,
+shared bases, both reciprocal coverage fractions and Jaccard similarity.
+Every positive intersection creates a link in a bipartite graph. Its connected
+components retain one-to-one, one-to-many, many-to-one, many-to-many and isolated
+unmatched records. A component may contain indirect connections; it does not
+imply all member pairs overlap, identify a physical molecule or establish
+reconstruction accuracy. All zero-overlap pair rows remain available. No
+forced assignment, biological threshold or confidence score is introduced.
+
+`validate_amplicon_matching.py` replays the preliminary AA–CoRAL TSV against
+the extracted raw graph checksums and both CoRAL inclusive origin assumptions.
+It emits separate JSON and pair TSV snapshots and reports changes in positive
+links, component membership and intersection sizes. This is an exploratory
+software replay, not proof of actual coordinate origin or specimen pairing.
+In **Amplicon Explorer → Cross-caller amplicon matching**, try the invented
+demonstration or choose **Local graph folders**. Supply the two directories
+containing the selected `*_graph.txt` inventories (nonrecursive). Declare
+caller, sample label, reference assembly and origin separately, retain
+unverified specimen pairing unless independently established, then submit.
+The matching view is independent of the loaded single-path project. It shows
+a Jaccard/reciprocal-coverage matrix, all overlap-connected groups including
+unmatched records, and sortable pair rows (positive-only or complete). The
+optional alternate input B origin assessment preserves both snapshots and
+reports changes in links, groups and the maximum shared-span difference; it
+does not verify an origin. Display changes/downloads reuse the last submitted
+snapshot. JSON preserves both scenarios and checksums; TSV always includes
+every pair in the displayed scenario, regardless of the visible table filter.
+Re-submit to read changed graph files or declarations.
+
 ### All-path architecture reconciliation
 
 In **Architecture comparison**, select **Entire path inventories**. The

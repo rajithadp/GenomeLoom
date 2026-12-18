@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add an independent cross-caller amplicon matching view with a local two-folder workflow, complete pairwise similarity matrix, positive-overlap components, uncertainty and origin sensitivity, and reproducible JSON/TSV downloads. The view does not select a preferred caller or a physical molecule.
+
+- Add bounded graph-footprint cross-inventory candidate matching with reciprocal coverage, exact interval union/intersection, complete Cartesian comparisons, positive-overlap components including unmatched and non-unique records, explicit origin and specimen-pairing declarations, and a preliminary AA–CoRAL replay validator. No forced assignment or biological consensus.
+
 - Add bounded all-path architecture reconciliation, exact canonical equivalence classes retaining non-unique report records, complete pairwise overlap matrices, per-path candidate inventories and individual-pair drill-down. Explicitly label self-comparison, no reported paths and undefined junction overlap. No forced assignment or biological confidence score.
 
 - Add exact normalized architecture comparison for two declared compatible reported paths, including collinear segmentation normalization, cyclic rotation and whole-path reversal invariance, distinct reference/multiplicity overlap and oriented junction occurrence metrics, and reproducible JSON export. No new reconstruction, confidence scoring or biological classification.
