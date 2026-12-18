@@ -8,11 +8,11 @@ import heapq
 import plotly.graph_objects as go
 
 from genomeloom.multilayer_data import LAYERS
+from genomeloom.multilayer_inspection import CN_LAYER
+from genomeloom.topology_style import chromosome_palette, occurrence_label, LINE_LABEL_MIN_FRACTION
 
 _MAX_MARKS = 20000
 _MAX_LANES = 65
-_CHROM_COLORS = ("#386f88","#2b8779","#8a6dac","#bc7953","#5c81b9","#7b8b98",
-                 "#bf9465","#597b62","#a86085","#6c6d9e")
 _INTERVAL_COLORS = {"Genes":"#7966a8", "Regulatory intervals":"#ca8c36",
                     "Classifier feature intervals":"#2e8a70"}
 
@@ -82,7 +82,48 @@ def _marker_category(row,layer):
     return ("Not scanned / unavailable","#929aa1","x")
 
 
-def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True):
+
+def cn_hover_data(row):
+    """Hover carries exact native graph line and both distinct demand values."""
+    return [row["fragment_order"],row["tile_order"],row["graph_line"],_safe(row["chrom"]),
+            row["source_start"],row["source_end"],row["path_start0"],row["path_end0"],
+            _safe(row["orientation"]),row["graph_CN"],row["all_path_demand"],
+            row["selected_path_group_demand"],row["selected_path_group_traversals"],
+            _safe(row["allocation_review_status"]),_safe(row["has_negative_reported_CN"])]
+
+
+CN_HOVER=("Occurrence %{customdata[0]} · tile %{customdata[1]} · graph line %{customdata[2]}<br>"
+          "Raw source %{customdata[3]}:%{customdata[4]:,}–%{customdata[5]:,} (inclusive)<br>"
+          "Path [%{customdata[6]:,}, %{customdata[7]:,}) · %{customdata[8]}<br>"
+          "Reported graph CN: %{customdata[9]}<br>All-path demand: %{customdata[10]}<br>"
+          "Selected path contribution to graph group: %{customdata[11]}<br>"
+          "Selected traversals of graph group: %{customdata[12]}<br>"
+          "Allocation review: %{customdata[13]} · negative CN: %{customdata[14]}<extra></extra>")
+
+
+def _cn_trace(rows):
+    x,y,custom=[],[],[]
+    for r in rows:
+        a,b=r["path_start0"],r["path_end0"]
+        # Explicit horizontal segments, never interpolate across edges/gaps.
+        x.extend((a,(a+b)/2,b,None))
+        y.extend((r["graph_CN"],r["graph_CN"],r["graph_CN"],None))
+        custom.extend((cn_hover_data(r),cn_hover_data(r),cn_hover_data(r),[None]*15))
+    return go.Scatter(x=x,y=y,yaxis="y2",mode="lines",connectgaps=False,
+                      name="Reported graph sequence CN",line=dict(color="#287f81",width=3),
+                      customdata=custom,hovertemplate=CN_HOVER)
+
+
+def _selected_fragment(data,order):
+    if order is None:
+        return None
+    hits=[f for f in data["fragments"] if f["order"]==order]
+    if len(hits)!=1:
+        raise ValueError("Select an existing fragment occurrence.")
+    return hits[0]
+
+
+def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True, selected_fragment=None, focus=False):
     """Render every selected record on one coordinate axis or fail explicitly.
 
     The caller may hide whole tracks to fit the interactive budget; no intervals
@@ -93,22 +134,27 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True):
     layers=tuple(visible_layers)
     if len(set(layers)) != len(layers) or any(t not in LAYERS for t in layers):
         raise ValueError("Invalid visualisation layer selection.")
+    chosen=_selected_fragment(data,selected_fragment)
+    if focus and chosen is None:
+        raise ValueError("Select a fragment before focusing the coordinate axis.")
+    cn_rows=data.get("sequence_copy_number",[]) if CN_LAYER in layers else []
     by_track=defaultdict(list)
     for r in data["annotation_pieces"]+data["classifier_pieces"]:
         by_track[r["track"]].append(r)
-    count=len(data["fragments"])+sum(len(by_track[t]) for t in layers)
+    count=len(data["fragments"])+3*len(cn_rows)+sum(len(by_track[t]) for t in layers)
     count+=sum(len(r["path_positions0"]) for r in data["junctions"])*sum(
         t in layers for t in ("Graph junction checks","BAM candidate scans"))
     if count > _MAX_MARKS:
         raise ValueError(f"{count:,} plotted records exceed the {_MAX_MARKS:,} mark limit. Hide one or more layers; no data have been truncated.")
     fig=go.Figure()
-    chromosomes=sorted({r["chrom"] for r in data["fragments"]})
-    for i,chrom in enumerate(chromosomes):
+    palette=chromosome_palette(r["chrom"] for r in data["fragments"])
+    for chrom in palette:
         rows=[r for r in data["fragments"] if r["chrom"]==chrom]
         fig.add_trace(go.Bar(x=[r["length_bp"] for r in rows],base=[r["path_start0"] for r in rows],
-            y=[0]*len(rows),width=.76,orientation="h",marker=dict(color=_CHROM_COLORS[i%len(_CHROM_COLORS)],
-            line=dict(color="#ffffff",width=.7)),name=_safe(chrom),
-            text=[f'{r["order"]}: S{r["segment_id"]}{_safe(r["orientation"])}' for r in rows] if labels else None,
+            y=[0]*len(rows),width=.76,orientation="h",marker=dict(color=palette[chrom],
+            line=dict(color=["#344b60" if r["orientation"]=="-" else "#ffffff" for r in rows],width=.9)),name=_safe(chrom),
+            text=[occurrence_label(r["order"],r["orientation"]) if r["length_bp"]/data["path_length_bp"]>=LINE_LABEL_MIN_FRACTION
+                  else "" for r in rows] if labels else None,
             textposition="inside" if labels else "none",
             customdata=[[r["order"],r["segment_id"],_safe(r["chrom"]),r["source_start"],r["source_end"],
                          _safe(r["orientation"]),r["path_start0"],r["path_end0"]] for r in rows],
@@ -119,6 +165,17 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True):
     lane=1.5
     for layer in LAYERS:
         if layer not in layers:
+            continue
+        if layer==CN_LAYER:
+            if cn_rows:
+                fig.add_trace(_cn_trace(cn_rows))
+            else:
+                tickvals.append(lane)
+                ticktext.append("Graph sequence CN")
+                fig.add_annotation(xref="x domain",x=.5,y=lane,
+                    text="Not assessed — see all-path flow status",showarrow=False,
+                    font=dict(size=11,color="#808890"))
+                lane+=1.7
             continue
         tickvals.append(lane)
         ticktext.append(layer)
@@ -167,9 +224,9 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True):
             fig.add_vline(x=r["path_end0"],line_dash="dot",line_color="#87929a",opacity=.35,layer="below")
     cyclic=data["topology"]=="Reported cyclic path"
     title=f'Path {data["path_id"]} — '+("linearized reported cyclic path (closure at both ends)" if cyclic else "reported linear path")
-    height=min(2200,max(510,int(250+32*lane)))
+    height=min(2200,max(510,int(250+32*lane))+(150 if cn_rows else 0))
     fig.update_layout(title=dict(text=title,x=.01),barmode="overlay",height=height,
-        xaxis=dict(title="Position along reported path (bp; 0-based half-open)",range=[0,data["path_length_bp"]],
+        xaxis=dict(title="Position along reported path (bp; 0-based half-open)",range=[chosen["path_start0"],chosen["path_end0"]] if focus else [0,data["path_length_bp"]],
                    tickformat=",d",showgrid=True,gridcolor="rgba(140,150,160,.17)",fixedrange=False),
         yaxis=dict(tickmode="array",tickvals=tickvals,ticktext=ticktext,range=[lane-.4,-.9],
                    showgrid=False,zeroline=False,fixedrange=True,automargin=True),
@@ -177,11 +234,25 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True):
         margin=dict(l=25,r=30,t=65,b=150),uniformtext=dict(minsize=9,mode="hide"),
         hovermode="closest",dragmode="zoom",paper_bgcolor="#ffffff",plot_bgcolor="#ffffff",
         font=dict(color="#263746",size=12))
+    if cn_rows:
+        fig.update_layout(yaxis=dict(domain=[0,.73]),
+            yaxis2=dict(domain=[.80,1],anchor="x",title="Graph CN",
+                        showgrid=True,gridcolor="rgba(140,150,160,.17)",
+                        fixedrange=True,zeroline=True,rangemode="tozero"))
+    if chosen:
+        a,b=chosen["path_start0"],chosen["path_end0"]
+        fig.add_shape(type="rect",xref="x",yref="y domain",x0=a,x1=b,y0=0,y1=1,
+                      fillcolor="rgba(54,128,160,.12)",line=dict(color="#3680a0",width=1.5),
+                      layer="below")
+        if cn_rows:
+            fig.add_shape(type="rect",xref="x",yref="y2 domain",x0=a,x1=b,y0=0,y1=1,
+                          fillcolor="rgba(54,128,160,.12)",line=dict(color="#3680a0",width=1.5),
+                          layer="below")
     return fig
 
 
-def figure_config(data,fig):
+def figure_config(data,fig,layout="linear"):
     """Browser-side vector image export of the current interactive figure."""
     return dict(displaylogo=False,scrollZoom=True,
-                toImageButtonOptions=dict(format="svg",filename=f'genomeloom_path_{data["path_id"]}_multilayer',
+                toImageButtonOptions=dict(format="svg",filename=f'genomeloom_path_{data["path_id"]}_{layout}_multilayer',
                                           width=1600,height=fig.layout.height,scale=1))

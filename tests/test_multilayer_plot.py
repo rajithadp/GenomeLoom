@@ -70,3 +70,57 @@ def test_completed_bam_snapshot_uses_counts_not_read_keys(tmp_path):
     assert all(c[4]=="4" for c in marker.customdata)
     assert "read_name" not in json.dumps(data)
     assert "read_name" not in fig.to_json()
+
+
+def test_coordinated_copy_number_and_focus():
+    d=build_multilayer_data(report())
+    f=make_multilayer_figure(d,selected_fragment=2,focus=True)
+    t=next(t for t in f.data if t.name=="Reported graph sequence CN")
+    assert t.yaxis=="y2"
+    assert list(t.x)==[0,10,20,None,20,35,50,None,50,65,80,None,80,90,100,None]
+    assert list(t.y)==[8,8,8,None]*4
+    assert list(f.layout.xaxis.range)==[50,100]
+    assert len([s for s in f.layout.shapes if s.type=="rect"])==2
+    assert len(next(t for t in f.data if t.name=="chr8").x)==2
+    incomplete=fixtures.CYCLES.replace("Cycle=1","Segment 2 chrX 10 20\nCycle=1")+"Cycle=2;Copy_count=2;Segments=2+\n"
+    d=build_multilayer_data(report(cycles=incomplete))
+    fig=make_multilayer_figure(d)
+    assert not any(t.name=="Reported graph sequence CN" for t in fig.data)
+    assert any("Not assessed" in a.text for a in fig.layout.annotations)
+
+
+def test_circular_geometry_once_per_occurrence():
+    import math
+    from genomeloom.multilayer_circular_plot import make_circular_multilayer_figure
+    f=fixtures.MultilayerTests()
+    try:
+        d=build_multilayer_data(f.annotated())
+        fig=make_circular_multilayer_figure(d,selected_fragment=2)
+        assert fig.layout.polar.angularaxis.direction=="clockwise"
+        fragments=next(t for t in fig.data if t.name=="chr8")
+        assert list(fragments.width)==[180,180]
+        assert list(fragments.theta)==[90,270]
+        assert list(fragments.marker.line.width)==[.9,3]
+        cn=next(t for t in fig.data if t.name=="Reported graph sequence CN")
+        assert list(cn.width)==[72,108,108,72]
+        assert list(cn.marker.color)==[8,8,8,8]
+        assert list(cn.marker.colorbar.tickvals)==[8]
+        for layer,key in [("Genes","annotation_pieces"),("Regulatory intervals","annotation_pieces"),
+                          ("Classifier feature intervals","classifier_pieces")]:
+            traces=[t for t in fig.data if (t.name or "").startswith(layer+" · ")]
+            rendered=[(c[5],c[6]) for t in traces for c in t.customdata]
+            assert sorted(rendered)==sorted((r["path_start0"],r["path_end0"]) for r in d[key] if r["track"]==layer)
+            assert all(math.isclose(a,360*(c[5]+c[6])/200) and math.isclose(w,360*(c[6]-c[5])/100)
+                       for t in traces for a,w,c in zip(t.theta,t.width,t.customdata))
+        for name in ("Graph check present","Not scanned / unavailable"):
+            t=next(t for t in fig.data if t.name==name)
+            assert sorted(t.theta)==[0,72,180,288]
+            assert len(t.customdata)==4
+        assert figure_config(d,fig,"circular")["toImageButtonOptions"]["filename"].endswith("circular_multilayer")
+        assert "<html>" in fig.to_html(full_html=True,include_plotlyjs=True)
+        linear=build_multilayer_data(report("Segment 1 chr8 100 149\nCycle=1;Copy_count=3;Segments=0+,1+,0-\n",
+                                           fixture.GRAPH,origin=None))
+        with pytest.raises(ValueError,match="reported cyclic path"):
+            make_circular_multilayer_figure(linear)
+    finally:
+        f.doCleanups()

@@ -32,6 +32,15 @@ def test_visualisation_snapshot_reuse_and_invalidation(tmp_path, monkeypatch):
         at.multiselect(key="multilayer_visible_layers").set_value(["Genes","Classifier feature intervals"]).run()
         assert not at.error and not at.exception
         assert at.session_state["integrated_amplicon_snapshot"]["report"]==r
+        next(x for x in at.selectbox if x.label=="Inspect fragment occurrence").set_value(2).run()
+        assert not at.error and not at.exception
+        next(x for x in at.checkbox if x.label=="Focus selected fragment").check().run()
+        assert not at.error and not at.exception
+        next(x for x in at.radio if x.label=="Reconstruction layout").set_value("Circular tracks").run()
+        assert not at.error and not at.exception
+        assert len(at.get("plotly_chart"))==1
+        assert next(x for x in at.selectbox if x.label=="Inspect fragment occurrence").value==2
+        assert at.session_state["integrated_amplicon_snapshot"]["report"]==r
         navigate_amplicon(at, "Integrated report")
         assert not at.error and not at.exception
         assert at.session_state["integrated_amplicon_snapshot"]["report"]==r

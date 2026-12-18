@@ -442,24 +442,44 @@ visualisation and report reuse the exact same generated snapshot; changes
 to visible layers or zoom do not rescan BAM or rerun projections. Use
 **Configure or regenerate evidence snapshot** to explicitly replace it.
 
-One 0-based half-open path axis displays the ordered fragment occurrences,
-oriented annotation projections, external classifier intervals, structural
-junction checks and separate optional BAM candidate scan markers. Hover
-shows the exact source and path coordinates. Overlapping interval pieces
-are placed in separate lanes without merging; hatched bars are partial
-pieces of the source interval. Circular closure appears at both ends of a
-linearized cyclic path but remains one occurrence. Repeated junctions can
-refer to the same scan ID, not independent evidence. Missing inputs,
-unavailable scans and completed scans with zero candidates remain distinct.
+The **Reconstruction viewer** provides coordinated linear tracks and,
+for reported cyclic paths, concentric circular tracks. The same 0-based
+half-open traversal coordinates place every fragment occurrence, oriented
+annotation projection, external classifier interval, structural junction
+check and optional BAM candidate scan. Hover reveals original coordinates
+and native IDs. Intervals occupying overlapping path positions use separate
+lanes; hatch patterns distinguish partial pieces. The circular view draws
+one closure marker per junction layer, while the linear view shows the
+same closure at both ends.
 
-Toggle layers, zoom interactively, export SVG using the plot camera, or
-download a self-contained HTML figure and full figure data JSON. These
-figure exports omit individual candidate read keys; the separate integrated
-report bundle retains full evidence when requested. The figure-data JSON
-retains all projected pieces, junction occurrence positions and statuses
-even if one or more tracks are hidden. The renderer refuses selections
-exceeding 20,000 marks or 65 interval lanes rather than silently truncating
-records; reduce visible layers in that case.
+When the all-path graph flow audit is available, a graph sequence copy-number
+track replays the original graph sequence edges in traversal order. The
+linear chart has a dedicated numeric CN axis; the circular chart encodes
+the same caller values by color. Neither track estimates molecular dosage
+or converts caller abundance. Repeated graph edges retain their original
+CN for every traversal; all-path demand and selected-path group contribution
+remain separate. Negative graph CN is retained and flagged, and an unavailable
+audit is not filled with zero values.
+
+Select an individual fragment occurrence to highlight it and inspect its
+native coordinates, graph mapping, sequence CN tiles, overlapping annotation
+and classifier pieces, and incident structural junctions and scan statuses.
+The linear view can focus the exact interval of the selected occurrence.
+Changing layout, selection, focus or visible layers does not recompute the
+report. Repeated junctions can share a scan ID; do not sum them as independent
+counts. Missing inputs, unavailable scans and completed scans with zero
+candidates remain distinct.
+
+Use the plot camera to export SVG, or download a standalone HTML figure
+and full figure data JSON. These presentation exports omit individual
+candidate read keys; the separate integrated report bundle retains full
+evidence when requested. The figure-data JSON preserves every coordinate
+record and status even when tracks are hidden or the view is focused.
+The renderer rejects selections above the 20,000-mark budget or lane/ring
+limits (65 linear lanes, circular radial budget of 20 units); reduce visible
+layers or use linear tracks rather than silently truncating records.
+The graph-backed viewer uses an integrated AA-compatible paired report.
+Native AA, CoRAL and Decoil reconstructions remain separately accessible.
 
 The view adds no reconstruction, classifier predictions, biological or
 clinical validation. The overlay is coordinate overlap, not physical ecDNA

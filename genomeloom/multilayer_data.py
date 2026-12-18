@@ -10,13 +10,14 @@ import hashlib
 import json
 
 from genomeloom.graph_consistency import vkey
+from genomeloom.multilayer_inspection import CN_LAYER, checked_fragments, project_audited_sequence_cn
 
 SCOPE = (
-    "Reported path coordinates, projected interval pieces, graph existence checks and "
+    "Reported path coordinates, caller graph copy-number values, projected interval pieces, graph existence checks and "
     "optional pairwise BAM candidate evidence. No physical ecDNA assignment, "
     "full-path phasing, read realignment, or functional inference."
 )
-LAYERS = ("Genes", "Regulatory intervals", "Classifier feature intervals",
+LAYERS = (CN_LAYER, "Genes", "Regulatory intervals", "Classifier feature intervals",
           "Graph junction checks", "BAM candidate scans")
 
 
@@ -139,11 +140,16 @@ def build_multilayer_data(report):
                                       allow_nan=False).encode("utf-8")).hexdigest()
     data = dict(scope=SCOPE, source_report_sha256=digest, provenance=dict(report["provenance"]),
                 path_id=path["path_id"] if path else None, topology=path["topology"] if path else None,
-                path_length_bp=path["length_bp"] if path else None, fragments=[],
+                path_length_bp=path["length_bp"] if path else None,
+                path_copy_count=path["path_copy_count"] if path else None,
+                fragments=[],fragment_checks=[],sequence_copy_number=[],
                 annotation_pieces=[], classifier_pieces=[], junctions=[], track_status=[])
     if not path:
         return data
     fragments = data["fragments"] = _fragment_map(path)
+    checks = data["fragment_checks"] = checked_fragments(report,fragments)
+    data["sequence_copy_number"],cn_status=project_audited_sequence_cn(report,path,fragments,checks)
+    data["track_status"].append(cn_status)
     annotations = report["annotations"]
     data["annotation_pieces"] = [
         _validate_piece(p,fragments,path["path_id"],origin) for p in annotations["pieces"]
