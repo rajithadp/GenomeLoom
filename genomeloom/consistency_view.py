@@ -62,8 +62,11 @@ def _download(label, frame, name, key):
                        mime="text/tab-separated-values", key=key)
 
 
-def show_consistency_explorer(flow_only=False, report_only=False, feature_only=False, project=None, selected_path_id=None):
-    if feature_only:
+def show_consistency_explorer(flow_only=False, report_only=False, feature_only=False, project=None, selected_path_id=None, visual_only=False):
+    if visual_only:
+        report_only=True
+        st.subheader("Integrated multilayer visualisation")
+    elif feature_only:
         st.subheader("External classifier features")
     elif report_only:
         st.subheader("Integrated amplicon evidence report")
@@ -132,7 +135,8 @@ def show_consistency_explorer(flow_only=False, report_only=False, feature_only=F
         return
     if report_only:
         from genomeloom.integrated_report_view import show_integrated_report
-        show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly, project=project, selected_path_id=selected_path_id)
+        show_integrated_report(cycles, cycles_text, graph_text, cycles_name, graph_name, assembly,
+                               project=project, selected_path_id=selected_path_id, visual_only=visual_only)
         return
     if flow_only:
         from genomeloom.flow_view import show_flow_results

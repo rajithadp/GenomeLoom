@@ -382,8 +382,8 @@ Dashboard displays a clearly marked invented demonstration.
 
 Use the single **Project path** selector above the analysis navigation.
 Reconstructed paths, Graph-to-path consistency (including its junction
-BAM tools), Path annotations, Classifier features and Integrated report
-use that ID without another path selector. Breakpoint graph and Copy-number
+BAM tools), Path annotations, Classifier features, Integrated report and
+Integrated visualisation use that ID without another path selector. Breakpoint graph and Copy-number
 flow still show the whole reported amplicon; standalone Breakpoint read
 evidence still requires its own endpoints and BAM declarations. Changing
 paths invalidates selected-path report and BAM snapshots, but retains the
@@ -401,6 +401,168 @@ amplicon, not the selected path or physical DNA localization. To compare
 dashboard summary values to the existing report for a confirmed local
 project, run `validate_project_loader.py` with its existing arguments and
 the optional `--dashboard` flag.
+
+### Integrated multilayer visualisation
+
+Open **Integrated visualisation** after selecting a project and path.
+Generate the integrated evidence report if no matching snapshot exists.
+Optional compatible local gene GTF/GTF.gz, regulatory BED/BED.gz and indexed
+BAM inputs use the same explicit sample/reference/origin declarations as
+the integrated report. With a matched project classifier profile, include
+classifier feature intervals and metadata to plot those records. The
+visualisation and report reuse the exact same generated snapshot; changes
+to visible layers or zoom do not rescan BAM or rerun projections. Use
+**Configure or regenerate evidence snapshot** to explicitly replace it.
+
+One 0-based half-open path axis displays the ordered fragment occurrences,
+oriented annotation projections, external classifier intervals, structural
+junction checks and separate optional BAM candidate scan markers. Hover
+shows the exact source and path coordinates. Overlapping interval pieces
+are placed in separate lanes without merging; hatched bars are partial
+pieces of the source interval. Circular closure appears at both ends of a
+linearized cyclic path but remains one occurrence. Repeated junctions can
+refer to the same scan ID, not independent evidence. Missing inputs,
+unavailable scans and completed scans with zero candidates remain distinct.
+
+Toggle layers, zoom interactively, export SVG using the plot camera, or
+download a self-contained HTML figure and full figure data JSON. These
+figure exports omit individual candidate read keys; the separate integrated
+report bundle retains full evidence when requested. The figure-data JSON
+retains all projected pieces, junction occurrence positions and statuses
+even if one or more tracks are hidden. The renderer refuses selections
+exceeding 20,000 marks or 65 interval lanes rather than silently truncating
+records; reduce visible layers in that case.
+
+The view adds no reconstruction, classifier predictions, biological or
+clinical validation. The overlay is coordinate overlap, not physical ecDNA
+assignment or proof of gene integrity. For a confirmed local project, add
+`--multilayer` to `validate_project_loader.py` (optionally with
+`--gene-gtf` and/or `--regulatory-bed` for compatible reference tracks) to
+compare figure data and rendered coordinates with the existing report.
+
+### Architecture comparison (exact normalized reference traversal)
+
+Select **Architecture comparison** in Amplicon Explorer. With a loaded
+project, the shared project path is input A; compare it to another path
+from that project or to a user-declared compatible external cycles file.
+Without a project, use the invented demonstration or two local/uploaded
+AA-compatible cycles text files. Both external inputs need matching sample
+and reference assembly declarations, explicit coordinate origins and
+pairing confirmation. Only supported inclusive source conventions are
+accepted; there is no alias conversion, liftover or automatic caller-format
+inference. Native JaBbA graph import is not implemented.
+
+The comparison converts source coordinates to 0-based half-open spans,
+merges adjacent collinear spans with the same orientation (including
+across a circular path's arbitrary starting boundary), and canonicalizes
+cyclic rotations and whole-path reversal. Exact equality compares ordered
+canonical blocks and reported topology, independently of segment IDs or
+reported copy counts. Repeated traversals, gaps, orientation changes and
+overlaps remain explicit.
+
+Separate metrics describe unique-reference intersection and Jaccard
+overlap, per-base traversal multiplicity intersection and Jaccard overlap,
+and exact non-collinear oriented junction multisets (including cyclic
+closure once). Coverage/multiplicity metrics ignore orientation and order;
+junction inventories can agree despite different full path order.
+Oriented endpoints are 0-based interbase positions with retained sequence
+side, not BAM breakend positions. No composite confidence score, caller
+ranking, sequence realignment, reconstruction refinement or biological
+classification is produced. Export JSON retains original and canonical
+coordinates, multiplicity partitions, junction counts and input digests.
+
+`validate_architecture_comparison.py` tests invariance to deliberate
+coordinate-origin conversion, splitting, reversal and cyclic rotation,
+and discriminates repeated traversals and changed topology using
+transformed variants of a declared existing input. These are software
+checks, not a comparison of independent caller reconstructions.
+
+### Cross-caller amplicon candidate matching (experimental numerical engine)
+
+The `genomeloom.amplicon_matching` module compares complete inventories of
+AA-compatible graph sequence-edge footprints before comparing individual paths.
+An input record is identified by its graph filename, not by an assumed common
+amplicon number. Declare both reference assemblies, original inclusive
+coordinate origins, caller labels and specimen-pairing status. Unverified
+specimen pairing and exploratory coordinate assumptions are explicitly retained
+in the result. No liftover or chromosome-name aliasing is performed.
+
+Sequence endpoints are normalized to 0-based half-open intervals then unioned
+per chromosome; overlapping, repeated and adjacent edges are counted only
+once. Reported Size, read counts, copy number, breakpoint links and path order
+are not interpreted by this module. Each pair reports unique reference lengths,
+shared bases, both reciprocal coverage fractions and Jaccard similarity.
+Every positive intersection creates a link in a bipartite graph. Its connected
+components retain one-to-one, one-to-many, many-to-one, many-to-many and isolated
+unmatched records. A component may contain indirect connections; it does not
+imply all member pairs overlap, identify a physical molecule or establish
+reconstruction accuracy. All zero-overlap pair rows remain available. No
+forced assignment, biological threshold or confidence score is introduced.
+
+`validate_amplicon_matching.py` replays the preliminary AA–CoRAL TSV against
+the extracted raw graph checksums and both CoRAL inclusive origin assumptions.
+It emits separate JSON and pair TSV snapshots and reports changes in positive
+links, component membership and intersection sizes. This is an exploratory
+software replay, not proof of actual coordinate origin or specimen pairing.
+In **Amplicon Explorer → Cross-caller amplicon matching**, try the invented
+demonstration or choose **Local graph folders**. Supply the two directories
+containing the selected `*_graph.txt` inventories (nonrecursive). Declare
+caller, sample label, reference assembly and origin separately, retain
+unverified specimen pairing unless independently established, then submit.
+The matching view is independent of the loaded single-path project. It shows
+a Jaccard/reciprocal-coverage matrix, all overlap-connected groups including
+unmatched records, and sortable pair rows (positive-only or complete). The
+optional alternate input B origin assessment preserves both snapshots and
+reports changes in links, groups and the maximum shared-span difference; it
+does not verify an origin. Display changes/downloads reuse the last submitted
+snapshot. JSON preserves both scenarios and checksums; TSV always includes
+every pair in the displayed scenario, regardless of the visible table filter.
+Re-submit to read changed graph files or declarations.
+
+### All-path architecture reconciliation
+
+In **Architecture comparison**, select **Entire path inventories**. The
+loaded project's entire reported path set is input A; input B can be the
+same project (a labelled self-comparison) or an independently supplied
+AA-compatible cycles text. Without a project, use two declared external
+inputs or the explicitly invented multi-path demonstration.
+
+Each path is normalized once. Exact equivalence classes group canonical
+ordered reference traversals with identical reported topology. All original
+path IDs and copy-count fields are retained, including duplicate exact
+records. One-to-one classes contain one record per input; many-to-one,
+one-to-many and many-to-many classes are non-unique and never force a
+partner selection. Class record counts are not biological copy counts.
+A non-exact counterpart may share the same nonempty oriented junction
+multiset, some oriented junctions, reference intervals only, or neither.
+These are descriptive categories, not a match ranking or score.
+
+The Cartesian matrix contains every A×B comparison (exact normalized
+equality, unique-reference and traversal-multiplicity Jaccard overlap,
+and oriented-junction Jaccard overlap selectable independently).
+Reference and multiplicity overlap ignore order and direction; exact
+traversal equality compares order. Empty junction sets yield undefined
+junction Jaccard rather than zero or perfect agreement. Empty path
+inventories yield no assessed cross-input matches. Use the class table
+and candidate inventories to review non-unique records, or open an
+individual pair's original detailed comparison. The JSON export contains
+all pairs, classes, input checksums, declarations, and original path
+records; changing the matrix or selected detail reuses the same
+whole-inventory snapshot.
+
+To bound memory and CPU, requests exceeding 10,000 Cartesian pairs,
+100,000 combined fragment occurrences, or five million estimated
+profile-traversal work units are explicitly refused, not partially
+sampled or silently truncated. These diagnostics do not reconcile
+different assemblies, infer unreported structures, establish sample
+identity, select a preferred caller, or validate physical ecDNA.
+
+`validate_architecture_reconciliation.py` compares a declared source
+inventory to itself and a deliberately transformed inventory with one
+extra duplicate-equivalent record. It checks every matrix row against
+the established pairwise implementation, preserves ambiguity and checks
+JSON export. These are replay and transformation regressions, not
+independent multi-caller benchmarking.
 
 ## 📁 Data Inputs
 

@@ -26,7 +26,12 @@ def main():
         parser.add_argument("--"+kind+"-sha256", required=True)
     parser.add_argument("--confirm-pairing", action="store_true")
     parser.add_argument("--dashboard", action="store_true", help="Also compare dashboard values with the existing report")
+    parser.add_argument("--multilayer", action="store_true", help="Compare plotted coordinates with the same report")
+    parser.add_argument("--gene-gtf", help="Optional compatible local gene GTF or GTF.gz for the multilayer check")
+    parser.add_argument("--regulatory-bed", help="Optional compatible local regulatory BED or BED.gz for the multilayer check")
     args = parser.parse_args()
+    if (args.gene_gtf or args.regulatory_bed) and not args.multilayer:
+        parser.error("Annotation paths require --multilayer.")
     if not args.confirm_pairing:
         parser.error("Confirm the AA pair and classifier share the declared sample/reference.")
     n = 0
@@ -62,6 +67,13 @@ def main():
     check("Exact independent raw profile match", len(rows)==1)
 
     opts = dict(path_id=args.path_id, include_classifier_features=True, classifier_confirmed=True)
+    if args.gene_gtf or args.regulatory_bed:
+        files=[]
+        if args.gene_gtf:
+            files.append((args.gene_gtf,"GTF","Genes"))
+        if args.regulatory_bed:
+            files.append((args.regulatory_bed,"BED","Regulatory intervals"))
+        opts.update(confirmed=True,annotation_assembly=args.assembly,annotation_files=files)
     shared = build_amplicon_report(project["cycles_text"],project["graph_text"],
                cycles_file=project["cycles_name"],graph_file=project["graph_name"],
                sample=project["sample"],assembly=project["assembly"],origin=project["origin"],
@@ -119,9 +131,80 @@ def main():
         print("Selected path length (bp):", manual["selected_path"]["length_bp"])
         print("Selected fragment occurrences:", manual["selected_path"]["n_fragments"])
         print("External amplicon-level ecDNA+:", profile["reported_row"].get("ecDNA+","Not reported"))
-        print(f"ALL {n} PROJECT LOADER AND DASHBOARD VALIDATION CHECKS PASSED")
-    else:
-        print(f"ALL {n} PROJECT LOADER VALIDATION CHECKS PASSED")
+    if args.multilayer:
+        from genomeloom.multilayer_data import build_multilayer_data
+        data=build_multilayer_data(shared)
+        check("Multilayer replay from manual report is identical",data==build_multilayer_data(manual))
+        raw=manual["selected_path"]["ordered_fragments"]
+        check("Multilayer exact selected path identity",
+              data["path_id"]==args.path_id and data["path_length_bp"]==manual["selected_path"]["length_bp"]
+              and data["topology"]==manual["selected_path"]["topology"])
+        offset=0
+        expected=[]
+        for r in raw:
+            length=r["source_end"]-r["source_start"]+1
+            expected.append(dict(r,path_start0=offset,path_end0=offset+length))
+            offset+=length
+        check("Multilayer fragment coordinates and exact length",
+              data["fragments"]==expected and offset==data["path_length_bp"])
+        check("Multilayer annotation piece records retained exactly",
+              data["annotation_pieces"]==manual["annotations"]["pieces"])
+        if args.gene_gtf or args.regulatory_bed:
+            check("Requested annotation inputs successfully projected",
+                  all(any(t["track"]==track and t["status"]=="Projected" for t in manual["annotations"]["tracks"])
+                      for _,_,track in files))
+        check("Multilayer classifier piece records retained exactly",
+              data["classifier_pieces"]==[p for o in manual["classifier_features"]["selected_path_overlaps"]
+                                          if o["projection"] for p in o["projection"]["pieces"]])
+        checks=manual["structure"]["junction_checks"]
+        check("Multilayer every original junction occurrence retained",
+              len(data["junctions"])==len(checks) and
+              all(r["occurrence_id"]==i and all(r[k]==v for k,v in c.items())
+                  for i,(r,c) in enumerate(zip(data["junctions"],checks),1)))
+        bounds_ok=True
+        for r in data["junctions"]:
+            f=expected[r["order"]-1]
+            kind=r["check_type"]
+            if kind=="Circular_closure":
+                want=[0,offset]
+            elif kind=="Linear_start_source":
+                want=[0]
+            elif kind=="Linear_end_source":
+                want=[offset]
+            elif kind=="Between_fragments":
+                want=[f["path_end0"]]
+            else:
+                vertex=int(r["vertex_a"].rsplit(":",1)[1][:-1])
+                want=[f["path_start0"]+(vertex-f["source_start"]+1 if f["orientation"]=="+"
+                                       else f["source_end"]-vertex)]
+            bounds_ok &= r["path_positions0"]==want
+        check("Multilayer exact oriented junction coordinates",bounds_ok)
+        check("Multilayer closure occurrence count preserved",
+              sum(r["check_type"]=="Circular_closure" for r in data["junctions"])==
+              len(manual["structure"]["closure_checks"]))
+        check("Multilayer unrequested BAM counts remain unavailable",
+              all(r["scan_status"] is None and r["n_candidate_read_keys"] is None and
+                  r["n_partner_geometry_observed"] is None and r["n_SA_only"] is None for r in data["junctions"]))
+        check("Multilayer figure data JSON roundtrip",json.loads(json.dumps(data,allow_nan=False))==data)
+        from genomeloom.multilayer_plot import make_multilayer_figure
+        figure=make_multilayer_figure(data)
+        bars=[(int(a),int(a+b)) for t in figure.data if t.type=="bar" and t.name in {r["chrom"] for r in raw}
+              for a,b in zip(t.base,t.x)]
+        check("Multilayer rendered fragment coordinates",sorted(bars)==sorted((r["path_start0"],r["path_end0"]) for r in expected))
+        from collections import Counter
+        def spans(rows):
+            return Counter((r["path_start0"],r["path_end0"]) for r in rows)
+        intervals_ok=True
+        for layer in ("Genes","Regulatory intervals","Classifier feature intervals"):
+            actual=Counter((int(a),int(a+b)) for t in figure.data if t.type=="bar" and t.name.startswith(layer+" · ")
+                           for a,b in zip(t.base,t.x))
+            intervals_ok &= actual==spans([r for r in data["annotation_pieces"]+data["classifier_pieces"] if r["track"]==layer])
+        check("Multilayer rendered interval coordinates",intervals_ok)
+        print("Multilayer annotation pieces:",len(data["annotation_pieces"]))
+        print("Multilayer classifier pieces:",len(data["classifier_pieces"]))
+        print("Multilayer structural junction occurrences:",len(data["junctions"]))
+    label="PROJECT LOADER"+(" AND DASHBOARD" if args.dashboard else "")+(" AND MULTILAYER" if args.multilayer else "")
+    print(f"ALL {n} {label} VALIDATION CHECKS PASSED")
     print("Scope: discovery, confirmed input reuse and report regression only; no new biological validation.")
 
 
