@@ -621,6 +621,41 @@ adaptation is covered by invented fixtures, not a matched real-data Decoil
 comparison. This is a separate ecDNA analysis engine; it does not change
 the Genome Browser or add a new UI yet.
 
+### Junction coordinate sensitivity and proximity candidates (experimental engine)
+
+The `genomeloom.junction_uncertainty` module takes an existing junction
+disagreement snapshot and an explicit integer maximum distance (bp) at
+each of two endpoints. It indexes candidate pairs by chromosome pair and
+first endpoint coordinate, then checks both endpoint permutations. Exact
+oriented, nearby orientation-compatible and coordinate-near
+orientation-discordant categories are distinct. All admissible mappings
+and their signed B-minus-A coordinate differences and side agreement are
+retained. A pair can have multiple admissible mappings and a reported key
+can have multiple candidate partners. No nearest-neighbour assignment,
+breakpoint adjustment, inferred uncertainty interval or evidence score
+is produced. Missing comparison paths are not zero candidates.
+
+Comparisons of alternative coordinate conventions track each side's
+exact junction key by a hash of the complete original source-qualified
+transition lineage, not by scenario-local edge number. Source and path
+inventories, raw transition identities and declared coordinate shifts
+must agree; changing group or lineage partitions is not silently reconciled.
+The same native candidate pair can move between relationship categories
+as the origin or distance window changes. Both original scenario
+declarations and graph snapshot hashes are preserved. The window is a
+sensitivity parameter and does not establish a biological breakpoint
+error bound or validate a coordinate origin.
+
+`validate_junction_uncertainty.py` reads the two prior AA–CoRAL junction
+disagreement JSON snapshots from `--root`, compares identical overlap
+components under explicitly supplied `--tolerances` (including zero),
+and independently verifies all bounded Cartesian endpoint mappings and
+category transitions. It retains unmatched components without assessment.
+Example diagnostic windows: 0, 1, 5, 10 and 50 bp; these are not
+biological thresholds. The origin scenarios remain exploratory and
+neither is preferred by maximizing agreement. Output JSON and summary TSV
+are written to `--out`. No Genome Browser or UI changes.
+
 ### All-path architecture reconciliation
 
 In **Architecture comparison**, select **Entire path inventories**. The
