@@ -105,6 +105,10 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
   [AmpliconArchitect cycles format](https://github.com/virajbdeshpande/AmpliconArchitect).
 - Source coordinates are preserved; lengths count inclusive first/last bases and
   repeated segments. Choose the source reference assembly; no assembly is inferred.
+- CoRAL cycle files may mix explicit `Path=` linear records and `Cycle=`
+  records. Both record labels are preserved; explicit `Path=` records must
+  have valid linear source/sink markers. Duplicate IDs across either label
+  and conflicting identifier fields are rejected, not silently merged.
 - Legacy AA linear paths with a single adjacent 0-/0+ pair in cyclic token
   order are normalized to start at 0+ and end at 0-. Fragment orientation and
   multiplicity are preserved; original tokens and normalization status are
@@ -518,6 +522,245 @@ does not verify an origin. Display changes/downloads reuse the last submitted
 snapshot. JSON preserves both scenarios and checksums; TSV always includes
 every pair in the displayed scenario, regardless of the visible table filter.
 Re-submit to read changed graph files or declarations.
+
+### Cross-caller junction reconciliation workspace
+
+In **Amplicon Explorer → Cross-caller amplicon matching**, run the existing
+graph-folder comparison, then choose **Junction reconciliation** under
+**Cross-caller workspace**. The invented demonstration works without data
+or BAM files. For local input, the two selected folders must have
+AmpliconArchitect/CoRAL `*_graph.txt` files and corresponding
+`*_cycles.txt` files sharing each stem. Choose a coordinate scenario and an
+overlap-connected group, confirm the cycles/graph/source conventions, and
+build the comparison. The app reads only the selected group's files,
+rechecks its graph checksums against the last submitted matching snapshot,
+and records the cycles checksums. File pairing remains user-attested;
+this is not a graph-to-path consistency or biological pairing check.
+Changed matching inventories require a fresh graph comparison.
+
+The junction proximity control is independent of the BAM scan settings.
+The summary shows exact oriented, near oriented and orientation-discordant
+candidate pairs. Small candidate sets have a two-column link diagram with
+all candidate relationships; larger sets use the filterable paginated
+table. All reported junction keys (including keys with no candidate) and
+source transition occurrences are accessible separately. The optional
+alternative-origin summary uses identical overlap group membership and
+the same loaded source bytes; it does not select an origin. Unmatched and
+empty-path groups stay unassessed. The comparison JSON includes all
+source-qualified junction occurrences, candidate mappings, declarations,
+source checksums and available origin comparison; the TSV contains all
+candidate pairs regardless of the visible table filter.
+
+Optionally inspect one or two local indexed **unpaired long-read BAMs**
+using the dataset-scoped evidence engine. Declare the linkage to each
+source sample/reference, record a provenance note and explicitly accept
+the displayed coordinate assumptions. Other-caller coordinates are
+optional additional questions in that BAM, not the other caller's read
+evidence. The view reports completed queries, coverage, candidate counts
+and same-dataset read-key overlap separately per BAM; export the complete
+dataset evidence JSON if needed. No scans run without submission, and
+changing the group, scenario or proximity window invalidates the displayed
+BAM result. The invented demonstration never reads a real BAM. There is
+no paired-end evidence integration, consensus, reconstruction or
+physical ecDNA validation. The original Genome Browser remains unchanged.
+Decoil's native import engine is separate; this graph-folder workspace
+currently accepts AA/CoRAL only.
+
+`validate_reconciliation_workspace.py` replays the UI data workflow on
+the existing AA–CoRAL matching, disagreement and query-plan validation
+outputs for both origins and an explicitly selected matching proximity
+window. It compares all selected group records, source checksums, complete
+candidate/endpoint mapping inventories and JSON/TSV exports. No downloads
+or real BAM scans are required. Streamlit AppTest regressions exercise the
+invented workflow and small local indexed-BAM fixture.
+
+### Decoil reconstruction import (experimental parser)
+
+The `genomeloom.decoil_import` module reads the ordered Decoil reconstruction
+BED-like TSV and an optional `summary.txt` as a separate caller-native
+inventory. It retains circular IDs (including zero), compound fragment IDs,
+strand, every repeated occurrence, all original fields and source line
+numbers, and source checksums. Summary records are joined only by exact
+circular ID; missing, ambiguous and summary-only IDs remain explicit. Empty
+or filtered inventories are not evidence of ecDNA absence. Estimated
+proportions and fragment coverage are retained separately, not renamed
+as AA copy counts. Lengths use end minus start and are compared
+exactly with reported decimal megabase sizes where available; agreement
+does not determine the original coordinate origin. No graph or AA cycles
+file is synthesized and cross-caller coordinate comparison is not yet enabled
+for this format.
+
+The checksum-pinned replay script `validate_decoil_import.py` validates the
+published Decoil-viz example (Zenodo record 10679429, as documented at
+https://github.com/madagiurgiu25/decoil-viz/blob/main/docs/example.md).
+Run it with `--root` pointing to the directory containing the published
+`reconstruct.ecDNA.filtered.bed` and `summary.txt` and a separate output
+directory supplied via `--out`. No Decoil installation, genome FASTA or BAM
+is required. The report is a software import validation, not a reconstruction
+accuracy benchmark.
+
+### Unified caller-independent architecture model (experimental engine)
+
+The `genomeloom.unified_architecture` module provides caller-native adapters
+for AmpliconArchitect/CoRAL cycles and Decoil reconstruction TSVs. It keeps
+ordered native fragment occurrences, raw paths and abundance fields,
+source checksums, and separately declared sample and reference assembly.
+Native identifiers are never equated across caller inventories.
+For unresolved coordinate declarations no normalized geometry is generated.
+For an explicitly declared origin, geometry is represented as ordered
+0-based half-open reference spans with cumulative traversal offsets, then
+collinear-normalized blocks, orientation/rotation canonical blocks, and
+oriented junction occurrence inventories using the existing architecture
+comparison functions. AA and CoRAL support inclusive origins; for Decoil
+both possible half-open origins can be replayed as explicit hypotheses.
+A user-attested origin requires a provenance note; the application does
+not verify that note. Published toy example record 10679429 gives no
+software version, so its original coordinate origin remains unresolved.
+Reported AA path copy counts, Decoil estimated proportions and Decoil
+fragment coverage remain different fields. No sample pairing, annotation
+of a biological molecule, de novo reconstruction, or cross-caller
+consensus is inferred. This is a separate ecDNA analysis engine; the
+general Genome Browser interface is unchanged.
+
+`validate_unified_architecture.py` replays the previously extracted
+COLO320DM AA/CoRAL cycle inventories against their manifest and existing
+geometry implementation, and independently checks the checksum-pinned
+Decoil toy example under unresolved and two explicitly exploratory origin
+declarations. Supply `--cross-caller-root`, `--decoil-root` and `--out`.
+The two real datasets are not compared as matched specimens, and this
+validation does not establish a coordinate origin or reconstruction accuracy.
+
+### Cross-caller oriented junction disagreement graph (experimental engine)
+
+The `genomeloom.junction_disagreement` module accepts two explicitly selected
+groups of unified caller-native inventories. Within each side every source
+file and path record has a qualified identifier, so records with the same
+numeric path ID in different amplicons stay distinct. Reference assembly
+must be the same and each origin must be declared; unresolved origins
+cannot be used. Unverified specimen pairing and exploratory coordinate
+assumptions remain explicitly marked. The module does not automatically
+pair paths, infer a common specimen or compare copy counts with Decoil
+estimated proportions.
+
+The graph contains a node for each retained reference side at a 0-based
+interbase boundary, and an undirected edge for each distinct exact oriented
+non-collinear adjacency (including self-loops). Edges carry every original
+path transition, with source-qualified path identifiers, fragment occurrence
+indices, fragment IDs, source line numbers, traversal boundary offsets,
+exit/entry retained sides and explicit cyclic closure status. Adjacent
+collinear sequence continuations are excluded. All transitions are
+cross-checked against the unified canonical junction occurrence inventory.
+Repeated junction occurrences within a path and repeated reported paths
+remain separate; counts are not counts of molecules or reads. Every path,
+including a path with no non-collinear junctions, remains in the inventory.
+
+Both sides' reported paths are compared as sets of exact junction keys.
+Shared, caller-A-only and caller-B-only reports are descriptive categories,
+not claims of biological presence/absence or an assessment of caller
+accuracy. If either inventory contains no reported paths, edge relationships
+against it remain unassessed. No junction tolerance, realignment, forced
+assignment, path reconstruction, scoring or consensus is performed.
+
+`validate_junction_disagreement.py` checks the existing COLO320DM AA/CoRAL
+source manifest and replays the prior graph-footprint overlap components
+under both origin scenarios. It independently derives all native path
+junction transitions and checks source-qualified incidence rows, multiplicities
+and categories. Unmatched components are retained but not compared. The
+two separately exported JSON reports and group TSV must not be interpreted
+as evidence of specimen identity or verified coordinate origin. Decoil
+adaptation is covered by invented fixtures, not a matched real-data Decoil
+comparison. This is a separate ecDNA analysis engine; it does not change
+the Genome Browser or add a new UI yet.
+
+### Junction coordinate sensitivity and proximity candidates (experimental engine)
+
+The `genomeloom.junction_uncertainty` module takes an existing junction
+disagreement snapshot and an explicit integer maximum distance (bp) at
+each of two endpoints. It indexes candidate pairs by chromosome pair and
+first endpoint coordinate, then checks both endpoint permutations. Exact
+oriented, nearby orientation-compatible and coordinate-near
+orientation-discordant categories are distinct. All admissible mappings
+and their signed B-minus-A coordinate differences and side agreement are
+retained. A pair can have multiple admissible mappings and a reported key
+can have multiple candidate partners. No nearest-neighbour assignment,
+breakpoint adjustment, inferred uncertainty interval or evidence score
+is produced. Missing comparison paths are not zero candidates.
+
+Comparisons of alternative coordinate conventions track each side's
+exact junction key by a hash of the complete original source-qualified
+transition lineage, not by scenario-local edge number. Source and path
+inventories, raw transition identities and declared coordinate shifts
+must agree; changing group or lineage partitions is not silently reconciled.
+The same native candidate pair can move between relationship categories
+as the origin or distance window changes. Both original scenario
+declarations and graph snapshot hashes are preserved. The window is a
+sensitivity parameter and does not establish a biological breakpoint
+error bound or validate a coordinate origin.
+
+`validate_junction_uncertainty.py` reads the two prior AA–CoRAL junction
+disagreement JSON snapshots from `--root`, compares identical overlap
+components under explicitly supplied `--tolerances` (including zero),
+and independently verifies all bounded Cartesian endpoint mappings and
+category transitions. It retains unmatched components without assessment.
+Example diagnostic windows: 0, 1, 5, 10 and 50 bp; these are not
+biological thresholds. The origin scenarios remain exploratory and
+neither is preferred by maximizing agreement. Output JSON and summary TSV
+are written to `--out`. No Genome Browser or UI changes.
+
+### Dataset-scoped junction evidence reconciliation (experimental engine)
+
+The `genomeloom.junction_reconciliation_evidence` engine prepares a
+BAM-free scan inventory from a declared-coordinate junction disagreement
+snapshot and its proximity candidates. An interbase boundary with retained
+sequence on the right maps to the 1-based included base **boundary + 1**
+and BAM alignment end **L**; a boundary retaining sequence on the left
+maps to included base **boundary** and alignment end **R**. Identical
+oriented endpoints and invalid included bases remain explicitly ineligible.
+All original side-specific junction lineages and occurrence counts are
+retained. Exact common coordinates reuse one query within a dataset;
+different nearby or differently oriented coordinates are separate queries.
+
+For actual scans, declare each local indexed unpaired long-read BAM
+individually using `DatasetDeclaration` (dataset ID, linked source side,
+sample, assembly and an explicit provenance note). The linked side is
+user-attested, not inferred from read names or sample labels. The sample
+and reference assembly declarations must match that source. This explicit
+acknowledgement includes the normalized coordinate assumptions. The
+default is to inspect only the linked caller's coordinates; opting into
+`include_other_side=True` allows other-caller coordinate questions in the
+**same BAM**, without asserting anything about the other specimen.
+The same physical BAM cannot be registered twice within a run. File
+metadata and available BAM header read groups are recorded, not a full
+BAM-content checksum or proof of specimen identity. No remote BAM
+retrieval or indexing is performed.
+
+`inspect_junction_datasets` reuses the bounded direct SA-link scanner and
+retains complete scan results, failure/coverage status and a per-dataset
+candidate query table. The proximity window and BAM endpoint tolerance
+are independent explicit parameters. For two completed coordinate
+queries within a BAM, candidate read-key overlap is recorded (the same
+exact scan is explicitly labelled). This avoids mistaking shared reads
+for independent votes. It does not identify independent molecules or
+transfer evidence between datasets. A bounded read-key overlap calculation
+can be unavailable even when both scans completed. Separate datasets
+are never pooled, and their read names, counts and caller-native
+abundances are not treated as comparable confidence scores. Paired-end
+read evidence is not handled by this scanner; a paired-end AA dataset
+should not be supplied as an unpaired long-read dataset. Unrequested,
+unavailable, no-coverage and no-candidate results remain distinct.
+
+`validate_junction_reconciliation_evidence.py` reads the existing two
+AA–CoRAL junction disagreement snapshots from `--root`. It independently
+replays included-base/end conversion and native occurrence counts for
+both exploratory origins, retaining unmatched components. No BAM is
+associated with these real reported architectures. A separate, clearly
+invented indexed-BAM fixture uses two tiny temporary datasets to validate
+direct scanner replay, exact scan reuse, separate near queries, overlapping
+read keys and unrequested evidence; no downloads are needed. It writes
+the real coordinate plan JSON, an invented-only evidence JSON and a compact
+summary TSV to `--out`. This is software validation, not biological
+validation of disagreement or reconstruction accuracy. No UI or general
+Genome Browser changes.
 
 ### All-path architecture reconciliation
 

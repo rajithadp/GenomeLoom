@@ -39,6 +39,7 @@ class ReconstructedPath:
     metadata: tuple[tuple[str, str], ...]
     source_tokens: tuple[str, ...] = ()
     linear_path_rotated: bool = False
+    source_record_type: str = "Cycle"
 
     @property
     def topology(self) -> str:
@@ -64,7 +65,11 @@ def parse_cycles(text: str, *, source: str = "Unspecified",
                  assembly: str = "Unspecified") -> Reconstruction:
     """Parse documented CoRAL / AA cycles text.
 
-    Source/sink markers 0+ and 0- are not sequence. Legacy AA files may
+    CoRAL may emit explicit Path= records for linear traversals and Cycle=
+    records for cyclic traversals. Both share the same unique path ID inventory;
+    retain their original record label. Explicit Path= records must contain valid
+    linear source/sink markers. Source/sink markers 0+ and 0- are not sequence.
+    Legacy AA Cycle= files may
     represent the same linear path with a rotated token list: the 0-
     must immediately precede 0+ in cyclic order. Normalize at 0+ without
     reversing fragments, and retain the original token order. Other zero
@@ -74,7 +79,7 @@ def parse_cycles(text: str, *, source: str = "Unspecified",
     metadata is retained but not independently validated.
     """
     segments: dict[int, Segment] = {}
-    records: list[tuple[int, dict[str, str]]] = []
+    records: list[tuple[int, str, dict[str, str]]] = []
     constraints: list[str] = []
     intervals: dict[int, Segment] = {}
     for line_no, raw in enumerate(text.splitlines(), 1):
@@ -104,7 +109,8 @@ def parse_cycles(text: str, *, source: str = "Unspecified",
                     raise ValueError(f"Line {line_no}: duplicate interval ID {ident}.")
                 intervals[ident] = Segment(ident, chrom, start, end)
             continue
-        if line.startswith("Cycle="):
+        if line.startswith(("Cycle=", "Path=")):
+            record_type = line.partition("=")[0]
             fields: dict[str, str] = {}
             for entry in line.split(";"):
                 if not entry.strip():
@@ -114,7 +120,10 @@ def parse_cycles(text: str, *, source: str = "Unspecified",
                 if not sep or not key or key in fields:
                     raise ValueError(f"Line {line_no}: malformed or duplicate cycle field.")
                 fields[key] = value.strip()
-            records.append((line_no, fields))
+            other_type = "Path" if record_type == "Cycle" else "Cycle"
+            if other_type in fields:
+                raise ValueError(f"Line {line_no}: conflicting Cycle and Path identifier fields.")
+            records.append((line_no, record_type, fields))
             continue
         raise ValueError(f"Line {line_no}: unsupported cycles-file record.")
 
@@ -125,13 +134,13 @@ def parse_cycles(text: str, *, source: str = "Unspecified",
 
     paths: list[ReconstructedPath] = []
     seen: set[int] = set()
-    for line_no, fields in records:
+    for line_no, record_type, fields in records:
         try:
-            path_id = int(fields["Cycle"])
+            path_id = int(fields[record_type])
             copy_count = float(fields["Copy_count"])
             items = fields["Segments"].split(",")
         except (KeyError, ValueError) as exc:
-            raise ValueError(f"Line {line_no}: missing/invalid Cycle, Copy_count or Segments.") from exc
+            raise ValueError(f"Line {line_no}: missing/invalid {record_type}, Copy_count or Segments.") from exc
         if path_id <= 0 or path_id in seen:
             raise ValueError(f"Line {line_no}: invalid/duplicate path ID {path_id}.")
         if not math.isfinite(copy_count) or copy_count < 0:
@@ -145,6 +154,8 @@ def parse_cycles(text: str, *, source: str = "Unspecified",
             uses.append((int(match[1]), match[2]))
         circular = not any(ident == 0 for ident, _ in uses)
         rotated = False
+        if record_type == "Path" and circular:
+            raise ValueError(f"Line {line_no}: explicit Path requires linear source/sink markers.")
         if not circular:
             if len(uses) < 3 or uses.count((0, "+")) != 1 or uses.count((0, "-")) != 1:
                 raise ValueError(f"Line {line_no}: invalid linear source/sink markers.")
@@ -163,9 +174,9 @@ def parse_cycles(text: str, *, source: str = "Unspecified",
         if not fragments:
             raise ValueError(f"Line {line_no}: path contains no sequence fragments.")
         metadata = tuple((k, v) for k, v in fields.items()
-                         if k not in {"Cycle", "Copy_count", "Segments"})
+                         if k not in {record_type, "Copy_count", "Segments"})
         paths.append(ReconstructedPath(path_id, copy_count, tuple(fragments), circular, metadata,
-                                       source_tokens, rotated))
+                                       source_tokens, rotated, record_type))
         seen.add(path_id)
     return Reconstruction(tuple(segments.values()), tuple(paths), source, assembly,
                           tuple(constraints), tuple(intervals.values()))

@@ -2,6 +2,20 @@
 
 ## Unreleased
 
+- Add an integrated junction reconciliation workspace within cross-caller amplicon matching: same-stem selected-group source loading with graph checksum recheck, exact/near candidate links, compact tables and source-occurrence drilldown, alternate-origin replay, optional dataset-scoped BAM inspections and reproducible JSON/TSV export. Scope remains exploratory; original Genome Browser and default matching view unchanged.
+
+- Add dataset-scoped junction evidence reconciliation with explicit retained-side to alignment-end conversion, exact coordinate scan reuse, separate near-coordinate inquiries, dataset-specific provenance, optional other-caller coordinate queries in the same BAM and within-dataset read-key overlap. Includes real geometry replay and separate invented indexed-BAM validation. No paired-end support, pooled evidence score, biological consensus or Genome Browser changes.
+
+- Add bounded all-candidate junction proximity and coordinate-origin sensitivity with exact/near oriented and coordinate-near orientation-discordant categories, both endpoint mappings, source-transition lineage identities and independent Cartesian replay across declared windows. Preserve unassessed groups; no nearest assignment, inferred uncertainty, biological confidence score or origin selection.
+
+- Add caller-independent exact oriented junction disagreement graphs, preserving source-qualified path incidence, repeated transitions, cyclic closure and caller-native abundance. Shared/caller-only/unassessed relationships have explicit exploratory scope. Includes independent source transition replay of previously validated AA–CoRAL overlap groups under both coordinate scenarios; no read support or consensus claim, no Genome Browser changes.
+
+- Support explicit CoRAL `Path=` linear records alongside `Cycle=` records, retaining source labels and the original fields through unified architecture import and checking exact independent mixed-record inventory. Legacy AA source/sink and duplicate-ID checks remain in force.
+
+- Add a caller-independent architecture snapshot engine for AA/CoRAL cycles and Decoil reconstructions, preserving native IDs, ordered occurrences, source checksums and separate abundance semantics. Explicit unresolved/assumed/user-attested origin declarations, reusable canonical geometry and junction occurrence representation; checksum-pinned real-inventory replay validator. General Genome Browser unchanged; no caller pairing or consensus.
+
+- Add caller-native Decoil reconstruction and optional summary TSV import with exact source provenance, ordered fragment occurrences, compound IDs, explicit summary matching and length/abundance consistency checks. Includes a checksum-pinned published-example validation script. No coordinate-origin inference, AA copy-count conversion, or new reconstruction.
+
 - Add an independent cross-caller amplicon matching view with a local two-folder workflow, complete pairwise similarity matrix, positive-overlap components, uncertainty and origin sensitivity, and reproducible JSON/TSV downloads. The view does not select a preferred caller or a physical molecule.
 
 - Add bounded graph-footprint cross-inventory candidate matching with reciprocal coverage, exact interval union/intersection, complete Cartesian comparisons, positive-overlap components including unmatched and non-unique records, explicit origin and specimen-pairing declarations, and a preliminary AA–CoRAL replay validator. No forced assignment or biological consensus.

@@ -111,7 +111,7 @@ def demo_snapshot():
         "demo_B_amplicon2_graph.txt": graph("chr2", 40, 59),
         "demo_B_amplicon3_graph.txt": graph("chr4", 50, 69),
     }
-    return matching_snapshot(a,b,caller_a="Invented A",caller_b="Invented B",
+    return matching_snapshot(a,b,caller_a="AmpliconArchitect",caller_b="CoRAL",
         sample_a="Synthetic",sample_b="Synthetic",assembly_a="Synthetic",
         assembly_b="Synthetic",origin_a=ORIGINS[0],origin_b=ORIGINS[0],
         provenance=PROVENANCE[0],origin_confirmed=False,confirmed=True,compare_alternate=True)
