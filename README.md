@@ -519,6 +519,31 @@ snapshot. JSON preserves both scenarios and checksums; TSV always includes
 every pair in the displayed scenario, regardless of the visible table filter.
 Re-submit to read changed graph files or declarations.
 
+### Decoil reconstruction import (experimental parser)
+
+The `genomeloom.decoil_import` module reads the ordered Decoil reconstruction
+BED-like TSV and an optional `summary.txt` as a separate caller-native
+inventory. It retains circular IDs (including zero), compound fragment IDs,
+strand, every repeated occurrence, all original fields and source line
+numbers, and source checksums. Summary records are joined only by exact
+circular ID; missing, ambiguous and summary-only IDs remain explicit. Empty
+or filtered inventories are not evidence of ecDNA absence. Estimated
+proportions and fragment coverage are retained separately, not renamed
+as AA copy counts. Lengths use end minus start and are compared
+exactly with reported decimal megabase sizes where available; agreement
+does not determine the original coordinate origin. No graph or AA cycles
+file is synthesized and cross-caller coordinate comparison is not yet enabled
+for this format.
+
+The checksum-pinned replay script `validate_decoil_import.py` validates the
+published Decoil-viz example (Zenodo record 10679429, as documented at
+https://github.com/madagiurgiu25/decoil-viz/blob/main/docs/example.md).
+Run it with `--root` pointing to the directory containing the published
+`reconstruct.ecDNA.filtered.bed` and `summary.txt` and a separate output
+directory supplied via `--out`. No Decoil installation, genome FASTA or BAM
+is required. The report is a software import validation, not a reconstruction
+accuracy benchmark.
+
 ### All-path architecture reconciliation
 
 In **Architecture comparison**, select **Entire path inventories**. The
