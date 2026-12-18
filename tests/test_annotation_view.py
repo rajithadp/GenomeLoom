@@ -1,3 +1,4 @@
+from navigation_helpers import navigate_amplicon
 import gzip
 from pathlib import Path
 import pytest
@@ -12,7 +13,7 @@ def test_demo_and_local_annotation_ui(tmp_path,monkeypatch):
     monkeypatch.chdir(tmp_path)
     at=AppTest.from_file(str(app),default_timeout=30).run()
     at.sidebar.radio(key="workspace_mode").set_value("Amplicon Explorer").run()
-    at.radio(key="amplicon_view_mode").set_value("Path annotations").run()
+    navigate_amplicon(at, "Path annotations")
     assert not at.error and not at.exception
     assert len(at.metric)==4
     pieces=at.dataframe[3].value

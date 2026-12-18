@@ -58,6 +58,7 @@ def _metric_value(value):
 def show_dashboard(cycles, graph, cycles_name, project, path_id):
     """Give a compact overview without running optional evidence scans."""
     from genomeloom.amplicon_view import make_path_figure
+    from genomeloom.topology_style import topology_plot_config
 
     with st.spinner("Summarizing reported paths and graph…"):
         summary = _overview(cycles, graph, cycles_name)
@@ -128,7 +129,7 @@ def show_dashboard(cycles, graph, cycles_name, project, path_id):
         fig = make_path_figure(path)
         # Reuse the validated diagram geometry, reducing height for the overview only.
         fig.update_layout(height=390 if path.circular else 280)
-        st.plotly_chart(fig,use_container_width=True,key="dashboard_topology")
+        st.plotly_chart(fig,use_container_width=True,config=topology_plot_config(),key="dashboard_topology")
     with details:
         st.markdown("**Selected-path checks**")
         st.caption("Source chromosomes: " + ", ".join(sorted({f.segment.chrom for f in path.fragments})))
@@ -149,5 +150,5 @@ def show_dashboard(cycles, graph, cycles_name, project, path_id):
         if path.linear_path_rotated:
             st.caption("Legacy linear path normalized at 0+ without reversing orientations.")
             st.text("Original segment tokens: " + ", ".join(path.source_tokens))
-    st.caption("Use the analysis panels above for detailed tables, optional annotations, classifier features, "
+    st.caption("Use the sidebar analysis sections for detailed tables, optional annotations, classifier features, "
                "BAM evidence and report exports. Changing the project path updates all path-based panels.")

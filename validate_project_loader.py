@@ -200,6 +200,95 @@ def main():
                            for a,b in zip(t.base,t.x))
             intervals_ok &= actual==spans([r for r in data["annotation_pieces"]+data["classifier_pieces"] if r["track"]==layer])
         check("Multilayer rendered interval coordinates",intervals_ok)
+        from math import isclose
+        from genomeloom.multilayer_inspection import fragment_inspection, CN_LAYER
+        from genomeloom.multilayer_circular_plot import make_circular_multilayer_figure
+        cn=data["sequence_copy_number"]
+        source_lines=b.decode("utf-8-sig").splitlines()
+        fragment_checks=manual["structure"]["fragment_checks"]
+        check("Reconstruction original fragment checks",data["fragment_checks"]==fragment_checks)
+        expected_cn=[]
+        if manual["flow"]["status"]=="Audited":
+            groups={int(g["graph_lines"]):g for g in manual["flow"]["selected_groups"]
+                    if g["group_type"]=="sequence"}
+            for f,c in zip(expected,fragment_checks):
+                position=f["path_start0"]
+                for tile,line_no in enumerate(map(int,c["graph_sequence_lines"].split(";")),1):
+                    fields=source_lines[line_no-1].split()
+                    if fields[0]!="sequence":
+                        raise SystemExit("Expected original sequence graph line: FAIL")
+                    start=int(fields[1].rsplit(":",1)[1][:-1])
+                    end=int(fields[2].rsplit(":",1)[1][:-1])
+                    stop=position+end-start+1
+                    g=groups[line_no]
+                    expected_cn.append((f["order"],tile,line_no,start,end,position,stop,float(fields[3]),
+                                        g["reported_path_demand"],g["selected_path_demand"],g["selected_path_traversals"]))
+                    position=stop
+                if position!=f["path_end0"]:
+                    raise SystemExit("Original source graph tiling: FAIL")
+        cn_fields=("fragment_order","tile_order","graph_line","source_start","source_end",
+                   "path_start0","path_end0","graph_CN","all_path_demand",
+                   "selected_path_group_demand","selected_path_group_traversals")
+        check("Reconstruction copy-number tiles equal native graph lines and prior flow groups",
+              [tuple(r[k] for k in cn_fields) for r in cn]==expected_cn)
+        state=next(r for r in data["track_status"] if r["layer"]==CN_LAYER)
+        check("Reconstruction CN assessment and count",
+              (state["status"]=="Audited" and state["n_sequence_occurrences"]==len(expected_cn))
+              if manual["flow"]["status"]=="Audited" else
+              state["status"]=="Not_assessed" and state["n_sequence_occurrences"] is None)
+        traces=[t for t in figure.data if t.name=="Reported graph sequence CN"]
+        check("Reconstruction exact linear CN coordinates and values",
+              len(traces)==bool(cn) and (not cn or
+                list(traces[0].x)==[x for r in cn for x in
+                    (r["path_start0"],(r["path_start0"]+r["path_end0"])/2,r["path_end0"],None)]
+                and list(traces[0].y)==[x for r in cn for x in (r["graph_CN"],)*3+(None,)]))
+        inspect_ok=True
+        for f in expected:
+            item=fragment_inspection(data,f["order"])
+            inspect_ok &= item["fragment"]==f and item["fragment_check"]==fragment_checks[f["order"]-1]
+            for key in ("sequence_copy_number","annotation_pieces","classifier_pieces"):
+                inspect_ok &= item[key]==[r for r in data[key] if r["fragment_order"]==f["order"]]
+            o=f["order"]
+            inspect_ok &= item["junctions"]==[r for r in data["junctions"]
+                if r["order"]==o or (r["check_type"]=="Between_fragments" and r["order"]==o-1)
+                or (r["check_type"]=="Circular_closure" and o==1)]
+        check("Reconstruction per-occurrence inspector retains exact records",inspect_ok)
+        chosen=expected[-1]
+        focus=make_multilayer_figure(data,selected_fragment=chosen["order"],focus=True)
+        check("Reconstruction focused viewport retains all fragments",
+              tuple(focus.layout.xaxis.range)==(chosen["path_start0"],chosen["path_end0"]) and
+              sum(len(t.x) for t in focus.data if t.type=="bar" and t.name in {r["chrom"] for r in raw})==len(expected))
+        if data["topology"]=="Reported cyclic path":
+            circ=make_circular_multilayer_figure(data)
+            whole=offset
+            def same_angles(trace,i,j):
+                return all(isclose(ang,360*(c[i]+c[j])/(2*whole),abs_tol=1e-10)
+                           and isclose(w,360*(c[j]-c[i])/whole,abs_tol=1e-10)
+                           for ang,w,c in zip(trace.theta,trace.width,trace.customdata))
+            fragment_traces=[t for t in circ.data if t.type=="barpolar" and t.name in {r["chrom"] for r in raw}]
+            check("Reconstruction circular fragment angles and identities",
+                  all(same_angles(t,6,7) for t in fragment_traces) and
+                  Counter((c[0],c[6],c[7]) for t in fragment_traces for c in t.customdata)==
+                  Counter((f["order"],f["path_start0"],f["path_end0"]) for f in expected))
+            interval_ok=True
+            for layer in ("Genes","Regulatory intervals","Classifier feature intervals"):
+                ts=[t for t in circ.data if t.type=="barpolar" and t.name.startswith(layer+" · ")]
+                interval_ok &= all(same_angles(t,5,6) for t in ts) and Counter(
+                    (c[5],c[6]) for t in ts for c in t.customdata)==spans(
+                    [r for r in data["annotation_pieces"]+data["classifier_pieces"] if r["track"]==layer])
+            check("Reconstruction circular interval angles and multiplicities",interval_ok)
+            ts=[t for t in circ.data if t.name=="Reported graph sequence CN"]
+            check("Reconstruction circular CN angle and value fidelity",len(ts)==bool(cn) and
+                  (not cn or same_angles(ts[0],6,7) and list(ts[0].marker.color)==[r["graph_CN"] for r in cn]
+                   and [(c[2],c[6],c[7]) for c in ts[0].customdata]==
+                   [(r["graph_line"],r["path_start0"],r["path_end0"]) for r in cn]))
+            marker_traces=[t for t in circ.data if t.type=="scatterpolar" and t.mode=="markers"]
+            expected_markers=Counter((r["occurrence_id"],360*r["path_positions0"][0]/whole)
+                                     for r in data["junctions"] for _ in range(2))
+            check("Reconstruction circular junction occurrence markers (single closure per layer)",
+                  Counter((c[1],a) for t in marker_traces for c,a in zip(t.customdata,t.theta))==expected_markers)
+        print("Reconstruction graph sequence occurrences:",len(cn),
+              "(distinct source graph lines:",len({r["graph_line"] for r in cn}),")")
         print("Multilayer annotation pieces:",len(data["annotation_pieces"]))
         print("Multilayer classifier pieces:",len(data["classifier_pieces"]))
         print("Multilayer structural junction occurrences:",len(data["junctions"]))

@@ -1,3 +1,4 @@
+from navigation_helpers import navigate_amplicon
 from pathlib import Path
 import pytest
 
@@ -13,7 +14,7 @@ def test_flow_view_warning_filters_and_pathless(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     at = AppTest.from_file(str(app), default_timeout=30).run()
     at.sidebar.radio(key="workspace_mode").set_value("Amplicon Explorer").run()
-    at.radio(key="amplicon_view_mode").set_value("Copy-number flow").run()
+    navigate_amplicon(at, "Copy-number flow")
     assert not at.exception and not at.error
     assert len(at.metric)==4
     assert any("exceed the review" in x.value for x in at.warning)

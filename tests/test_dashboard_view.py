@@ -1,4 +1,5 @@
 """Interactive regression for one path selection shared across analysis views."""
+from navigation_helpers import navigate_amplicon
 from test_graph_read_evidence import _start_app
 from test_project_inputs import SAMPLE, AMP, PREFIX, HEADER, ROW, GRAPH
 from test_dashboard_data import TWO_PATHS
@@ -46,7 +47,7 @@ def test_one_project_path_follows_navigation(tmp_path, monkeypatch):
     assert metrics["Graph-consistent paths"]=="2/2"
 
     def navigate(view):
-        at.radio(key="amplicon_view_mode").set_value(view).run()
+        navigate_amplicon(at, view)
         assert not at.error and not at.exception
         assert at.selectbox(key="project_path_id").value==2
 
@@ -81,7 +82,15 @@ def test_one_project_path_follows_navigation(tmp_path, monkeypatch):
     assert report["selected_path"]["path_id"]==2
     assert report["flow"]["summary"]["n_paths"]==2
     assert report["classifier_features"]["selected_path_overlaps"][0]["projection"]["path_occurrence_overlap_bp"]==30
+    for independent in ("Native reconstructions", "Cross-caller amplicon matching"):
+        navigate_amplicon(at, independent)
+        assert not at.error and not at.exception
+        assert not any(x.label=="Project path" for x in at.selectbox)
+        assert not any(x.key=="project_clear" for x in at.button)
+        assert at.session_state["amplicon_project"]["id"]==project["id"]
+        assert at.session_state["integrated_amplicon_snapshot"]["report"]==report
     navigate("Dashboard")
+    assert at.session_state["integrated_amplicon_snapshot"]["report"]==report
     at.session_state["path_profile_result"]={"test_stale":True}
     at.session_state["path_junction_scan_result"]={"test_stale":True}
     at.selectbox(key="project_path_id").set_value(1).run()
@@ -90,10 +99,10 @@ def test_one_project_path_follows_navigation(tmp_path, monkeypatch):
     assert "path_profile_result" not in at.session_state
     assert "path_junction_scan_result" not in at.session_state
     assert "classifier_feature_snapshot" in at.session_state
-    at.radio(key="amplicon_view_mode").set_value("Classifier features").run()
+    navigate_amplicon(at, "Classifier features")
     assert not at.error and not at.exception
     assert {m.label:m.value for m in at.metric}["Path occurrence overlap"]=="15 bp"
-    at.radio(key="amplicon_view_mode").set_value("Integrated report").run()
+    navigate_amplicon(at, "Integrated report")
     assert not any(m.label=="Reported length" for m in at.metric)
     next(b for b in at.button if b.label=="Generate integrated evidence report").click().run()
     assert not at.error and not at.exception

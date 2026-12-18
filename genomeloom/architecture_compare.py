@@ -180,28 +180,28 @@ def _coverage(spans_a,spans_b):
                       multiplicity_jaccard=common_occ/(occ_a+occ_b-common_occ))
 
 
-def compare_paths(path_a, path_b, *, origin_a, origin_b, assembly_a, assembly_b,
-                  sample_a, sample_b, confirmed):
-    """Compare two selected paths under explicit compatible-input declarations."""
-    if not confirmed or not sample_a or not sample_b or not sample_a.strip() or sample_a.strip()!=sample_b.strip():
-        raise ValueError("Confirm the same sample for both compared inputs.")
-    if assembly_a not in ASSEMBLIES or assembly_a != assembly_b:
-        raise ValueError("Declare the same supported reference assembly for both inputs.")
-    if origin_a not in ORIGINS or origin_b not in ORIGINS:
-        raise ValueError("Declare both original coordinate origins explicitly.")
-    a,b=normalize_path(path_a,origin_a),normalize_path(path_b,origin_b)
-    canon_a,canon_b=canonical_path(a,path_a.circular),canonical_path(b,path_b.circular)
+def compare_normalized_geometry(a,b,*,circular_a,circular_b,length_a,length_b):
+    """Compare normalized oriented spans from any supported native format.
+
+    Reuse exact reference multiplicity and canonical traversal semantics.
+    Inputs must already be in 0-based half-open coordinates and collinearly
+    normalized by the caller-independent geometry adapter.
+    """
+    a,b=tuple(a),tuple(b)
+    if not a or not b:
+        raise ValueError("Both reported paths require normalized spans.")
+    canon_a,canon_b=canonical_path(a,circular_a),canonical_path(b,circular_b)
     coverage,metrics=_coverage(a,b)
-    if (metrics["A_traversal_bp"],metrics["B_traversal_bp"])!=(path_a.length_bp,path_b.length_bp):
+    if (metrics["A_traversal_bp"],metrics["B_traversal_bp"])!=(length_a,length_b):
         raise ValueError("Traversal length mismatch in common reference partition.")
-    ja,jb=breakpoint_occurrences(a,path_a.circular),breakpoint_occurrences(b,path_b.circular)
+    ja,jb=breakpoint_occurrences(a,circular_a),breakpoint_occurrences(b,circular_b)
     keys=sorted(ja.keys() | jb.keys())
     junctions=[]
     for u,v in keys:
         junctions.append(dict(chrom_A=u[0],boundary_A0=u[1],retained_side_A=u[2],
                               chrom_B=v[0],boundary_B0=v[1],retained_side_B=v[2],
                               A_occurrences=ja[(u,v)],B_occurrences=jb[(u,v)]))
-    same_topology=path_a.circular==path_b.circular
+    same_topology=circular_a==circular_b
     metrics.update(same_reported_topology=same_topology,
         exact_normalized_traversal=same_topology and canon_a==canon_b,
         A_normalized_blocks=len(a),B_normalized_blocks=len(b),
@@ -213,6 +213,22 @@ def compare_paths(path_a, path_b, *, origin_a, origin_b, assembly_a, assembly_b,
         junction_set_jaccard=len(ja.keys() & jb.keys())/len(keys) if keys else None)
     if metrics["exact_normalized_traversal"] and ja!=jb:
         raise ValueError("Canonical traversal agreement conflicts with junction occurrence inventory.")
+    return metrics,coverage,junctions,canon_a,canon_b
+
+
+def compare_paths(path_a, path_b, *, origin_a, origin_b, assembly_a, assembly_b,
+                  sample_a, sample_b, confirmed):
+    """Compare two selected paths under explicit compatible-input declarations."""
+    if not confirmed or not sample_a or not sample_b or not sample_a.strip() or sample_a.strip()!=sample_b.strip():
+        raise ValueError("Confirm the same sample for both compared inputs.")
+    if assembly_a not in ASSEMBLIES or assembly_a != assembly_b:
+        raise ValueError("Declare the same supported reference assembly for both inputs.")
+    if origin_a not in ORIGINS or origin_b not in ORIGINS:
+        raise ValueError("Declare both original coordinate origins explicitly.")
+    a,b=normalize_path(path_a,origin_a),normalize_path(path_b,origin_b)
+    metrics,coverage,junctions,canon_a,canon_b=compare_normalized_geometry(a,b,
+        circular_a=path_a.circular,circular_b=path_b.circular,
+        length_a=path_a.length_bp,length_b=path_b.length_bp)
     def side(p,origin,norm,canon):
         return dict(path_id=p.id,topology=p.topology,reported_copy_count=p.copy_count,
                     length_bp=p.length_bp,source_tokens=list(p.source_tokens),

@@ -15,7 +15,9 @@ def test_cyclic_and_linear_figure_geometry():
     circle = make_path_figure(cyclic)
     arcs = [trace for trace in circle.data if trace.type == "barpolar"]
     assert len(arcs) == 4  # repeated fragments have independent positions
-    assert sum(t.width[0] for t in arcs) == pytest.approx(360 * .97)
+    assert [t.theta[0] for t in arcs] == pytest.approx([360 * (sum(f.segment.length_bp for f in cyclic.fragments[:i]) + frag.segment.length_bp/2) / cyclic.length_bp for i,frag in enumerate(cyclic.fragments)])
+    assert all(len(label)<=5 for trace in circle.data if trace.type=="scatterpolar" for label in trace.text)
+    assert sum(t.width[0] for t in arcs) == pytest.approx(360)
     line = make_path_figure(linear)
     assert len(line.data) == 2 and all(t.type == "bar" for t in line.data)
     assert line.data[1].base[0] == 120_000

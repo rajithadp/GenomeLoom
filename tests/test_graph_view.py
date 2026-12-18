@@ -1,3 +1,4 @@
+from navigation_helpers import navigate_amplicon
 from pathlib import Path
 import pytest
 
@@ -22,7 +23,7 @@ def test_graph_view_standalone_and_cycles_switch(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     at = AppTest.from_file(str(app), default_timeout=30).run()
     at.sidebar.radio(key="workspace_mode").set_value("Amplicon Explorer").run()
-    at.radio(key="amplicon_view_mode").set_value("Breakpoint graph").run()
+    navigate_amplicon(at, "Breakpoint graph")
     assert not at.exception and not at.error
     assert len(at.metric) == 4
     assert len(at.dataframe[0].value) == 7
@@ -34,7 +35,7 @@ def test_graph_view_standalone_and_cycles_switch(tmp_path, monkeypatch):
     at.text_input(key="graph_local_path").set_value(str(path)).run()
     assert not at.exception and not at.error
     assert len(at.dataframe[0].value) == 2
-    at.radio(key="amplicon_view_mode").set_value("Reconstructed paths").run()
+    navigate_amplicon(at, "Reconstructed paths")
     assert not at.exception and not at.error
     assert len(at.dataframe) == 2
 

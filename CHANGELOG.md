@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Extend the report-backed integrated visualisation into a coordinated reconstruction viewer with exact linear and circular tracks, audited graph-sequence copy-number replay (numeric axis or color ring), occurrence-specific highlight and focus, incident junction/annotation inspection and full data/HTML/SVG export. Retain repeated traversals, missing/negative CN statuses and all report evidence without recomputation. Native caller workspaces and the Genome viewer remain unchanged.
+
+- Organize all 13 Amplicon Explorer views into four remembered sidebar sections; retain shared AA project/path state across independent caller workspaces and keep native display choices and loaded snapshots separate. Project actions queue navigation before widget construction. Enlarge circular diagrams, use exact angular widths and compact occurrence/orientation labels, and enable browser SVG export for reported-path topology plots. No scientific calculation or general Genome viewer changes.
+
+- Add a native reconstruction workspace for AA, CoRAL and Decoil with proportional ordered circular/linear plots, original-coordinate viewing without inferred origin, separate caller-native abundance, complete occurrence export and explicitly declared selected-path cross-format canonical geometry and junction comparisons. The published Decoil toy replay and invented comparisons are separate; no real-specimen Decoil pairing, BAM scan, consensus or Genome Browser change.
+
 - Add an integrated junction reconciliation workspace within cross-caller amplicon matching: same-stem selected-group source loading with graph checksum recheck, exact/near candidate links, compact tables and source-occurrence drilldown, alternate-origin replay, optional dataset-scoped BAM inspections and reproducible JSON/TSV export. Scope remains exploratory; original Genome Browser and default matching view unchanged.
 
 - Add dataset-scoped junction evidence reconciliation with explicit retained-side to alignment-end conversion, exact coordinate scan reuse, separate near-coordinate inquiries, dataset-specific provenance, optional other-caller coordinate queries in the same BAM and within-dataset read-key overlap. Includes real geometry replay and separate invented indexed-BAM validation. No paired-end support, pooled evidence score, biological consensus or Genome Browser changes.

@@ -5,6 +5,7 @@ import streamlit as st
 
 from genomeloom.project_inputs import scan_project, profile_candidates, activate_project
 from genomeloom.path_annotations import ORIGINS
+from genomeloom.amplicon_navigation import queue_navigation, VIEW_KEY
 
 _KEY = "amplicon_project"
 _SCAN = "amplicon_project_scan"
@@ -26,8 +27,8 @@ def show_project_loader():
             for key in (_KEY, _SCAN):
                 st.session_state.pop(key, None)
             _clear_snapshots()
-            if st.session_state.get("amplicon_view_mode") == "Dashboard":
-                st.session_state["amplicon_view_mode"] = "Reconstructed paths"
+            if st.session_state.get(VIEW_KEY) == "Dashboard":
+                queue_navigation(st.session_state, "Reconstructed paths")
             st.rerun()
         with st.expander("Loaded project details"):
             st.caption(project["root"])
@@ -98,7 +99,7 @@ def show_project_loader():
                                            classifier_version=version.strip())
                 _clear_snapshots()
                 st.session_state[_KEY] = project
-                st.session_state["amplicon_view_mode"] = "Dashboard"
+                queue_navigation(st.session_state, "Dashboard")
                 st.rerun()
             except (OSError, UnicodeError, ValueError) as exc:
                 st.error(f"Cannot load project: {exc}")

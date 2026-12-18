@@ -95,11 +95,34 @@ The app opens in your browser. Folder names you type in the sidebar are relative
 
 ## Experimental Amplicon Explorer
 
-Select **Amplicon Explorer** in the sidebar workspace selector. Start with the
-synthetic demonstration, or load a CoRAL/AmpliconArchitect cycles text file using
-the file uploader or a local path. Inspect reported circular and linear paths,
-fragment orientation and order, length, path copy count, and optional source
-metadata; export an ordered TSV. No SV or CN input is required for this view.
+Select **Amplicon Explorer** in the sidebar workspace selector. The Genome
+viewer remains a separate workspace. Choose a sidebar **Section**, then the
+**Inspect** view:
+
+| Section | Views |
+| --- | --- |
+| Explore | Reconstructed paths, Dashboard, Integrated visualisation, Path annotations, Breakpoint graph |
+| Evidence | Graph-to-path consistency, Copy-number flow, Breakpoint read evidence, Classifier features |
+| Native & compare | Native reconstructions, Architecture comparison, Cross-caller amplicon matching |
+| Report | Integrated report |
+
+The last view per section is remembered for the session, including after
+visiting the Genome viewer. Native reconstructions and cross-caller amplicon
+matching use their own inputs, without showing the shared AA project loader;
+returning to a project-based view restores the selected project path.
+Project loading still confirms pairing and opens Dashboard. No coordinate,
+abundance, evidence or report calculation is changed by navigation.
+
+In **Explore → Reconstructed paths**, start with the synthetic demonstration
+or load a CoRAL/AmpliconArchitect cycles text file using the uploader or a local
+path. Inspect reported circular and linear paths, fragment orientation and
+order, length, path copy count, and optional source metadata; export an ordered
+TSV. No SV or CN input is required for this view. The circular diagram uses
+exact proportional angular widths with thin boundaries; compact occurrence
+number/orientation labels reduce clutter, and hover and fragment tables retain
+the full identifiers. The topology camera button exports an SVG in supported
+browsers. Dashboard and Native reconstructions use the same presentation
+settings; the original Genome viewer plots are unchanged.
 
 - See the [CoRAL output format](https://github.com/AmpliconSuite/CoRAL) and
   [AmpliconArchitect cycles format](https://github.com/virajbdeshpande/AmpliconArchitect).
@@ -119,7 +142,8 @@ metadata; export an ordered TSV. No SV or CN input is required for this view.
 - The caller's reported cycles are **not independently validated ecDNA calls**.
   Circular paths can also arise in chromosomal amplification architectures.
   Sequence realignment, ecDNA classification, automatic VCF-to-junction
-  import for the read-evidence view, and Decoil-specific imports remain follow-up work.
+  import for the read-evidence view remain follow-up work. Decoil-specific
+  viewing is available in **Native & compare → Native reconstructions**.
 - Select **Breakpoint graph** to load an AA graph file even without a cycles
   file. Explore caller-reported sequence and junction edges, filter by type
   or chromosome, and export every edge with original source fields. The
@@ -418,24 +442,44 @@ visualisation and report reuse the exact same generated snapshot; changes
 to visible layers or zoom do not rescan BAM or rerun projections. Use
 **Configure or regenerate evidence snapshot** to explicitly replace it.
 
-One 0-based half-open path axis displays the ordered fragment occurrences,
-oriented annotation projections, external classifier intervals, structural
-junction checks and separate optional BAM candidate scan markers. Hover
-shows the exact source and path coordinates. Overlapping interval pieces
-are placed in separate lanes without merging; hatched bars are partial
-pieces of the source interval. Circular closure appears at both ends of a
-linearized cyclic path but remains one occurrence. Repeated junctions can
-refer to the same scan ID, not independent evidence. Missing inputs,
-unavailable scans and completed scans with zero candidates remain distinct.
+The **Reconstruction viewer** provides coordinated linear tracks and,
+for reported cyclic paths, concentric circular tracks. The same 0-based
+half-open traversal coordinates place every fragment occurrence, oriented
+annotation projection, external classifier interval, structural junction
+check and optional BAM candidate scan. Hover reveals original coordinates
+and native IDs. Intervals occupying overlapping path positions use separate
+lanes; hatch patterns distinguish partial pieces. The circular view draws
+one closure marker per junction layer, while the linear view shows the
+same closure at both ends.
 
-Toggle layers, zoom interactively, export SVG using the plot camera, or
-download a self-contained HTML figure and full figure data JSON. These
-figure exports omit individual candidate read keys; the separate integrated
-report bundle retains full evidence when requested. The figure-data JSON
-retains all projected pieces, junction occurrence positions and statuses
-even if one or more tracks are hidden. The renderer refuses selections
-exceeding 20,000 marks or 65 interval lanes rather than silently truncating
-records; reduce visible layers in that case.
+When the all-path graph flow audit is available, a graph sequence copy-number
+track replays the original graph sequence edges in traversal order. The
+linear chart has a dedicated numeric CN axis; the circular chart encodes
+the same caller values by color. Neither track estimates molecular dosage
+or converts caller abundance. Repeated graph edges retain their original
+CN for every traversal; all-path demand and selected-path group contribution
+remain separate. Negative graph CN is retained and flagged, and an unavailable
+audit is not filled with zero values.
+
+Select an individual fragment occurrence to highlight it and inspect its
+native coordinates, graph mapping, sequence CN tiles, overlapping annotation
+and classifier pieces, and incident structural junctions and scan statuses.
+The linear view can focus the exact interval of the selected occurrence.
+Changing layout, selection, focus or visible layers does not recompute the
+report. Repeated junctions can share a scan ID; do not sum them as independent
+counts. Missing inputs, unavailable scans and completed scans with zero
+candidates remain distinct.
+
+Use the plot camera to export SVG, or download a standalone HTML figure
+and full figure data JSON. These presentation exports omit individual
+candidate read keys; the separate integrated report bundle retains full
+evidence when requested. The figure-data JSON preserves every coordinate
+record and status even when tracks are hidden or the view is focused.
+The renderer rejects selections above the 20,000-mark budget or lane/ring
+limits (65 linear lanes, circular radial budget of 20 units); reduce visible
+layers or use linear tracks rather than silently truncating records.
+The graph-backed viewer uses an integrated AA-compatible paired report.
+Native AA, CoRAL and Decoil reconstructions remain separately accessible.
 
 The view adds no reconstruction, classifier predictions, biological or
 clinical validation. The overlay is coordinate overlap, not physical ecDNA
@@ -446,7 +490,7 @@ compare figure data and rendered coordinates with the existing report.
 
 ### Architecture comparison (exact normalized reference traversal)
 
-Select **Architecture comparison** in Amplicon Explorer. With a loaded
+Select **Native & compare → Architecture comparison** in Amplicon Explorer. With a loaded
 project, the shared project path is input A; compare it to another path
 from that project or to a user-declared compatible external cycles file.
 Without a project, use the invented demonstration or two local/uploaded
@@ -508,7 +552,7 @@ the extracted raw graph checksums and both CoRAL inclusive origin assumptions.
 It emits separate JSON and pair TSV snapshots and reports changes in positive
 links, component membership and intersection sizes. This is an exploratory
 software replay, not proof of actual coordinate origin or specimen pairing.
-In **Amplicon Explorer → Cross-caller amplicon matching**, try the invented
+In **Amplicon Explorer → Native & compare → Cross-caller amplicon matching**, try the invented
 demonstration or choose **Local graph folders**. Supply the two directories
 containing the selected `*_graph.txt` inventories (nonrecursive). Declare
 caller, sample label, reference assembly and origin separately, retain
@@ -525,7 +569,7 @@ Re-submit to read changed graph files or declarations.
 
 ### Cross-caller junction reconciliation workspace
 
-In **Amplicon Explorer → Cross-caller amplicon matching**, run the existing
+In **Amplicon Explorer → Native & compare → Cross-caller amplicon matching**, run the existing
 graph-folder comparison, then choose **Junction reconciliation** under
 **Cross-caller workspace**. The invented demonstration works without data
 or BAM files. For local input, the two selected folders must have
@@ -587,8 +631,8 @@ proportions and fragment coverage are retained separately, not renamed
 as AA copy counts. Lengths use end minus start and are compared
 exactly with reported decimal megabase sizes where available; agreement
 does not determine the original coordinate origin. No graph or AA cycles
-file is synthesized and cross-caller coordinate comparison is not yet enabled
-for this format.
+file is synthesized. The native reconstruction workspace described below
+can compare explicitly selected paths under compatible declarations.
 
 The checksum-pinned replay script `validate_decoil_import.py` validates the
 published Decoil-viz example (Zenodo record 10679429, as documented at
@@ -629,6 +673,43 @@ Decoil toy example under unresolved and two explicitly exploratory origin
 declarations. Supply `--cross-caller-root`, `--decoil-root` and `--out`.
 The two real datasets are not compared as matched specimens, and this
 validation does not establish a coordinate origin or reconstruction accuracy.
+
+### Native reconstructions (AA / CoRAL / Decoil)
+
+In **Amplicon Explorer → Native & compare → Native reconstructions**, explore one caller-native
+output or compare two explicitly selected reported paths from different
+callers. Start with the invented demonstration; it includes a split,
+reverse-orientation cyclic repeat that is equivalent after normalization.
+For real data select **Local reconstruction files**, choose the caller and
+enter the local cycles text (AA/CoRAL) or reconstruction BED-like TSV
+(Decoil). For Decoil, an optional native summary TSV retains its original
+metadata. The native viewer works without a declared coordinate origin or
+reference assembly: ordered occurrences, exact traversal-relative offsets,
+original reference fields, distinct native abundance values and proportional
+circular/linear diagrams remain available. Native display choices and the last
+loaded source snapshot are retained while visiting another section; a comparison
+acknowledgment is not automatically restored. Summary-only records remain
+explicit, and JSON plus complete selected-occurrence TSV downloads preserve
+source information.
+
+For comparison only, provide both sample labels, a compatible known reference
+assembly, explicit original coordinate origins and a specimen-pairing
+declaration. Unverified pairing or assumed origins remain exploratory.
+Compare exact canonical traversal, unique reference and repeat-aware
+multiplicity overlap, and exact/near oriented junction candidate pairs.
+No BAM is scanned by this view; no preferred reconstruction or physical
+ecDNA classification is inferred. The graph-folder matching workflow remains
+AA-compatible graph based. No Decoil graph is synthesized and the general
+Genome Browser is unchanged.
+
+For the published Decoil-viz toy example, leave assembly and coordinate
+origin unresolved unless separately supported. Do not pair it with the
+COLO320DM AA/CoRAL data. The optional
+`validate_native_reconstruction_workspace.py` checks the pinned published
+files against the prior `decoil_origin_snapshots.json` generated by
+`validate_unified_architecture.py`, and independently replays all native
+display rows and complete TSV exports. Its cross-format comparisons use
+invented fixtures only. Pass `--root`, `--prior` and `--out`.
 
 ### Cross-caller oriented junction disagreement graph (experimental engine)
 
