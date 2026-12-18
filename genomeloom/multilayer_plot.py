@@ -11,10 +11,12 @@ from genomeloom.multilayer_data import LAYERS
 from genomeloom.multilayer_inspection import CN_LAYER
 from genomeloom.topology_style import chromosome_palette, occurrence_label, LINE_LABEL_MIN_FRACTION
 
+from genomeloom.visual_style import (TRACK_COLORS as _INTERVAL_COLORS, EVIDENCE_COLORS, CN_SEGMENT,
+    REVERSE_OUTLINE, PLOT_BACKGROUND, MUTED, CN_BASELINE, plot_style)
+
 _MAX_MARKS = 20000
 _MAX_LANES = 65
-_INTERVAL_COLORS = {"Genes":"#7966a8", "Regulatory intervals":"#ca8c36",
-                    "Classifier feature intervals":"#2e8a70"}
+
 
 
 def _safe(value):
@@ -71,15 +73,15 @@ def _interval_trace(rows,color,label,partial,labels):
 
 def _marker_category(row,layer):
     if layer == "Graph junction checks":
-        return ("Graph check present","#287f81","square") if row["status"]=="Present" else (
-                "Graph check discrepancy","#be6149","diamond")
+        return ("Graph check present",EVIDENCE_COLORS["present"],"square") if row["status"]=="Present" else (
+                "Graph check discrepancy",EVIDENCE_COLORS["discrepancy"],"diamond")
     if row["scan_status"]=="Completed":
         return {
-            "Observed_partner":("Partner alignment observed","#267b67","circle"),
-            "SA_only":("SA link only","#7468ad","diamond"),
-            "No_candidate_detected":("No candidate detected","#c08737","circle-open"),
-        }.get(row["evidence_status"],("Result unavailable","#929aa1","x"))
-    return ("Not scanned / unavailable","#929aa1","x")
+            "Observed_partner":("Partner alignment observed",EVIDENCE_COLORS["observed_partner"],"circle"),
+            "SA_only":("SA link only",EVIDENCE_COLORS["sa_only"],"diamond"),
+            "No_candidate_detected":("No candidate detected",EVIDENCE_COLORS["no_candidate"],"circle-open"),
+        }.get(row["evidence_status"],("Result unavailable",EVIDENCE_COLORS["unavailable"],"x"))
+    return ("Not scanned / unavailable",EVIDENCE_COLORS["unavailable"],"x")
 
 
 
@@ -110,7 +112,7 @@ def _cn_trace(rows):
         y.extend((r["graph_CN"],r["graph_CN"],r["graph_CN"],None))
         custom.extend((cn_hover_data(r),cn_hover_data(r),cn_hover_data(r),[None]*15))
     return go.Scatter(x=x,y=y,yaxis="y2",mode="lines",connectgaps=False,
-                      name="Reported graph sequence CN",line=dict(color="#287f81",width=3),
+                      name="Reported graph sequence CN",line=dict(color=CN_SEGMENT,width=3),
                       customdata=custom,hovertemplate=CN_HOVER)
 
 
@@ -152,7 +154,7 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True, selected
         rows=[r for r in data["fragments"] if r["chrom"]==chrom]
         fig.add_trace(go.Bar(x=[r["length_bp"] for r in rows],base=[r["path_start0"] for r in rows],
             y=[0]*len(rows),width=.76,orientation="h",marker=dict(color=palette[chrom],
-            line=dict(color=["#344b60" if r["orientation"]=="-" else "#ffffff" for r in rows],width=.9)),name=_safe(chrom),
+            line=dict(color=[REVERSE_OUTLINE if r["orientation"]=="-" else PLOT_BACKGROUND for r in rows],width=.9)),name=_safe(chrom),
             text=[occurrence_label(r["order"],r["orientation"]) if r["length_bp"]/data["path_length_bp"]>=LINE_LABEL_MIN_FRACTION
                   else "" for r in rows] if labels else None,
             textposition="inside" if labels else "none",
@@ -174,7 +176,7 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True, selected
                 ticktext.append("Graph sequence CN")
                 fig.add_annotation(xref="x domain",x=.5,y=lane,
                     text="Not assessed — see all-path flow status",showarrow=False,
-                    font=dict(size=11,color="#808890"))
+                    font=dict(size=11,color=MUTED))
                 lane+=1.7
             continue
         tickvals.append(lane)
@@ -185,7 +187,7 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True, selected
                 raise ValueError("Overlapping intervals exceed the figure lane limit. Hide one or more layers; no data have been truncated.")
             if not packed:
                 fig.add_annotation(xref="x domain",x=.5,y=lane,text=_empty_message(data,layer),
-                                   showarrow=False,font=dict(size=11,color="#808890"))
+                                   showarrow=False,font=dict(size=11,color=MUTED))
             for partial in (False,True):
                 group=[(lane+i,r) for i,r in packed if (not r["complete_in_one_fragment"])==partial]
                 if group:
@@ -221,7 +223,7 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True, selected
     # Limit cosmetic guide lines for very large paths; all fragments remain plotted.
     if len(data["fragments"])<=200:
         for r in data["fragments"][:-1]:
-            fig.add_vline(x=r["path_end0"],line_dash="dot",line_color="#87929a",opacity=.35,layer="below")
+            fig.add_vline(x=r["path_end0"],line_dash="dot",line_color=CN_BASELINE,opacity=.35,layer="below")
     cyclic=data["topology"]=="Reported cyclic path"
     title=f'Path {data["path_id"]} — '+("linearized reported cyclic path (closure at both ends)" if cyclic else "reported linear path")
     height=min(2200,max(510,int(250+32*lane))+(150 if cn_rows else 0))
@@ -232,8 +234,7 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True, selected
                    showgrid=False,zeroline=False,fixedrange=True,automargin=True),
         legend=dict(orientation="h",xref="container",x=.02,xanchor="left",yref="container",y=.01,yanchor="bottom"),
         margin=dict(l=25,r=30,t=65,b=150),uniformtext=dict(minsize=9,mode="hide"),
-        hovermode="closest",dragmode="zoom",paper_bgcolor="#ffffff",plot_bgcolor="#ffffff",
-        font=dict(color="#263746",size=12))
+        hovermode="closest",dragmode="zoom",**plot_style())
     if cn_rows:
         fig.update_layout(yaxis=dict(domain=[0,.73]),
             yaxis2=dict(domain=[.80,1],anchor="x",title="Graph CN",
@@ -242,11 +243,11 @@ def make_multilayer_figure(data, visible_layers=LAYERS, *, labels=True, selected
     if chosen:
         a,b=chosen["path_start0"],chosen["path_end0"]
         fig.add_shape(type="rect",xref="x",yref="y domain",x0=a,x1=b,y0=0,y1=1,
-                      fillcolor="rgba(54,128,160,.12)",line=dict(color="#3680a0",width=1.5),
+                      fillcolor="rgba(31,119,180,.12)",line=dict(color=CN_SEGMENT,width=1.5),
                       layer="below")
         if cn_rows:
             fig.add_shape(type="rect",xref="x",yref="y2 domain",x0=a,x1=b,y0=0,y1=1,
-                          fillcolor="rgba(54,128,160,.12)",line=dict(color="#3680a0",width=1.5),
+                          fillcolor="rgba(31,119,180,.12)",line=dict(color=CN_SEGMENT,width=1.5),
                           layer="below")
     return fig
 

@@ -9,6 +9,7 @@ import plotly.graph_objects as go
 import streamlit as st
 
 from genomeloom.amplicons import DEMO_CYCLES, ReconstructedPath, fragment_rows, parse_cycles
+from genomeloom.visual_style import REVERSE_OUTLINE, PLOT_BACKGROUND
 from genomeloom.topology_style import (
     chromosome_palette, occurrence_label, circular_layout, linear_layout,
     topology_plot_config, CIRCLE_LABEL_MIN_DEGREES, LINE_LABEL_MIN_FRACTION,
@@ -33,7 +34,7 @@ def make_path_figure(path: ReconstructedPath) -> go.Figure:
         name = escape(s.chrom)
         common = dict(name=name, legendgroup=name, showlegend=name not in seen,
                       marker=dict(color=palette[s.chrom],
-                                  line=dict(color="#344b60" if f.orientation=="-" else "#ffffff", width=1.5)),
+                                  line=dict(color=REVERSE_OUTLINE if f.orientation=="-" else PLOT_BACKGROUND, width=1.5)),
                       hovertemplate=hover)
         if path.circular:
             width = 360 * s.length_bp / path.length_bp

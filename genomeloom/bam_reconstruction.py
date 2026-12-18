@@ -1,0 +1,533 @@
+"""Experimental, bounded evidence-graph construction from actual BAM records.
+
+No external caller cycles, SA-only junctions, automatic amplification
+detection, breakpoint clustering, sequence realignment or CN inference.
+Only declared windows are fetched; unsupported/missing evidence is explicit.
+"""
+from __future__ import annotations
+
+from collections import Counter, defaultdict
+from dataclasses import asdict, dataclass
+import hashlib
+import json
+from pathlib import Path
+import re
+
+from genomeloom.junction_evidence import Alignment, alignment_from_cigar, parse_sa_entry
+from genomeloom.reconstruction_engine import (
+    validate_graph, reconstruct, SearchLimits, MAX_SEGMENTS, MAX_JUNCTIONS,
+)
+from genomeloom.analysis_job import _stamp, _same_inputs
+
+METHOD = "GenomeLoom regional exact split-alignment evidence graph v0.1"
+SCOPE = (
+    "Bounded declared-region research prototype. Variant links require two detailed "
+    "BAM records, reciprocal exact SA geometry, one primary alignment per read key, "
+    "consistent original query length, and ordered nonoverlapping query spans. "
+    "Breakends are exact observed boundaries, not clustered breakpoint estimates. "
+    "Reference edges require contiguous matched-block support. Coverage measures "
+    "matched alignment-record bases, not absolute copy number. Ordered chain records "
+    "are distinct exact graph-walk constraints, with read-key support reported separately. "
+    "No genome-wide discovery, calibrated dosage, independent realignment or physical ecDNA call."
+)
+MAX_REGIONS=8
+MAX_REGION_BP=5_000_000
+MAX_FETCH=100_000
+MAX_SA_PER_RECORD=64
+MAX_SA_GEOMETRIES=250_000
+MAX_VARIANT_LINKS=10_000
+MAX_RECORDS_PER_KEY=32
+_CIGAR=re.compile(r"(\d+)([MIDNSHP=X])")
+_REGION=re.compile(r"([A-Za-z0-9][A-Za-z0-9_.:-]{0,99}):([0-9]+)-([0-9]+)\Z")
+
+
+@dataclass(frozen=True,order=True)
+class Region:
+    chrom: str
+    start0: int
+    end0: int
+
+
+@dataclass(frozen=True)
+class EvidenceSettings:
+    min_mapq: int=20
+    min_aligned_bases: int=100
+    min_variant_read_keys: int=2
+    min_reference_read_keys: int=1
+    reference_anchor: int=20
+    max_query_gap: int=100
+    max_internal_indel: int=50
+    max_fetched_records: int=MAX_FETCH
+
+    def validate(self):
+        for name,lo,hi in (
+            ("min_mapq",0,254),("min_aligned_bases",1,100000),
+            ("min_variant_read_keys",1,100),("min_reference_read_keys",1,100),
+            ("reference_anchor",1,1000),("max_query_gap",0,1000),
+            ("max_internal_indel",0,1000),("max_fetched_records",1,MAX_FETCH),
+        ):
+            n=getattr(self,name)
+            if type(n) is not int or not lo<=n<=hi:
+                raise ValueError(f"{name} must be an integer in [{lo}, {hi}].")
+
+
+@dataclass(frozen=True)
+class ObservedRecord:
+    read_key: tuple[str,str]
+    alignment: Alignment
+    primary: bool
+    sa_geometries: frozenset
+    matched_blocks: tuple[tuple[int,int],...]
+    structural_eligible: bool
+
+
+def parse_regions(text):
+    """One chr:start-end per line; strictly 0-based half-open, no comma guessing."""
+    if not isinstance(text,str) or len(text)>4096:
+        raise ValueError("Enter bounded genomic regions.")
+    regions=[]
+    for line in text.splitlines():
+        if not line.strip():
+            continue
+        m=_REGION.fullmatch(line.strip())
+        if not m:
+            raise ValueError("Use one chromosome:start0-end0 per line (0-based half-open).")
+        regions.append(Region(m[1],int(m[2]),int(m[3])))
+    return validate_regions(regions)
+
+
+def validate_regions(regions):
+    rows=tuple(sorted(regions))
+    if not 1<=len(rows)<=MAX_REGIONS:
+        raise ValueError("Provide 1–8 distinct declared regions.")
+    if any(type(r.start0) is not int or type(r.end0) is not int or
+           not 0<=r.start0<r.end0<=10**12 for r in rows):
+        raise ValueError("Each region needs positive half-open length.")
+    if any(a.chrom==b.chrom and a.end0>=b.start0 for a,b in zip(rows,rows[1:])):
+        raise ValueError("Regions must neither overlap nor touch; combine adjacent regions.")
+    if sum(r.end0-r.start0 for r in rows)>MAX_REGION_BP:
+        raise ValueError("Combined region span exceeds 5,000,000 bp; choose smaller regions.")
+    return rows
+
+
+def _matched_blocks(alignment):
+    """Detailed CIGAR matched-base runs; I/D interrupt reference support."""
+    cursor=alignment.start0
+    runs=[]
+    previous_match=False
+    max_indel=0
+    for ns,op in _CIGAR.findall(alignment.cigar):
+        n=int(ns)
+        if op in "M=X":
+            if previous_match:
+                runs[-1]=(runs[-1][0],cursor+n)
+            else:
+                runs.append((cursor,cursor+n))
+            cursor+=n
+            previous_match=True
+        else:
+            previous_match=False
+            if op in "ID":
+                max_indel=max(max_indel,n)
+            if op=="D":
+                cursor+=n
+    if cursor!=alignment.end0 or sum(b-a for a,b in runs)!=alignment.aligned_bases:
+        raise ValueError("Detailed CIGAR geometry did not replay.")
+    return tuple(runs),max_indel
+
+
+def observed_record(key,alignment,primary,sa_tag,settings):
+    """Convert actual record + SA summaries into bounded, immutable evidence.
+
+    SA geometries are link identifiers only. No endpoint is constructed from
+    an SA summary unless its exact detailed-record geometry is observed.
+    """
+    if alignment.coordinate_basis!="record_CIGAR":
+        raise ValueError("Expected a detailed BAM record alignment.")
+    blocks,max_indel=_matched_blocks(alignment)
+    valid_sa=True
+    links=set()
+    if not isinstance(sa_tag,str) or len(sa_tag)>65536:
+        valid_sa=False
+    else:
+        entries=sa_tag.rstrip(";").split(";") if sa_tag else []
+        if len(entries)>MAX_SA_PER_RECORD:
+            valid_sa=False
+        else:
+            for entry in entries:
+                try:
+                    links.add(parse_sa_entry(entry).geometry)
+                except (ValueError,TypeError):
+                    valid_sa=False
+    return ObservedRecord(key,alignment,bool(primary),frozenset(links),blocks,
+                          valid_sa and max_indel<=settings.max_internal_indel)
+
+
+def _exit(a):
+    # L/R are segment boundary names (lower/upper), not retained-side labels.
+    return (a.chrom,a.end0,"R") if a.strand=="+" else (a.chrom,a.start0,"L")
+
+
+def _entry(a):
+    return (a.chrom,a.start0,"L") if a.strand=="+" else (a.chrom,a.end0,"R")
+
+
+def _pair(a,b):
+    return tuple(sorted((a,b)))
+
+
+def _reference_connection(x,y):
+    return x[0]==y[0] and x[1]==y[1] and x[2]!=y[2]
+
+
+def _port_in_regions(port,regions):
+    chrom,pos,side=port
+    return any(r.chrom==chrom and (r.start0<pos<=r.end0 if side=="R" else
+                                   r.start0<=pos<r.end0) for r in regions)
+
+
+def _states_for_group(rows,settings,blocked):
+    """Require one unambiguous linked chain of actual records for a read key."""
+    if blocked or any(not r.structural_eligible for r in rows):
+        return None,"excluded_or_unsupported_alignment"
+    if len(rows)<2:
+        return None,"single_observed_alignment"
+    if len(rows)>MAX_RECORDS_PER_KEY:
+        return None,"too_many_records"
+    if sum(r.primary for r in rows)!=1:
+        return None,"primary_missing_or_ambiguous"
+    ordered=tuple(sorted(rows,key=lambda r:(r.alignment.qstart,r.alignment.qend,
+                                           r.alignment.geometry)))
+    geometries={r.alignment.geometry for r in ordered}
+    if len({r.alignment.qlength for r in ordered})!=1:
+        return None,"inconsistent_query_length"
+    # Fail closed on partial observed chains. Otherwise two local records could
+    # appear adjacent while a missing supplementary alignment lies between.
+    if any(r.sa_geometries-geometries for r in ordered):
+        return None,"unobserved_SA_partner"
+    for a,b in zip(ordered,ordered[1:]):
+        x,y=a.alignment,b.alignment
+        if not (x.qstart<y.qstart and x.qend<=y.qstart and
+                0<=y.qstart-x.qend<=settings.max_query_gap):
+            return None,"ambiguous_query_order_or_gap"
+        if y.geometry not in a.sa_geometries or x.geometry not in b.sa_geometries:
+            return None,"no_reciprocal_SA_geometry"
+    return ordered,"linked_actual_records"
+
+
+def _block_spans(rows,boundary,anchor):
+    return any(a<=boundary-anchor and b>=boundary+anchor for a,b in rows)
+
+
+def _token(port,entering):
+    sid,side=port
+    return sid+("+" if (side=="L")==entering else "-")
+
+
+def _reverse_chain(states,edges):
+    rev=tuple(s[:-1]+("-" if s[-1]=="+" else "+") for s in reversed(states))
+    return rev,tuple(reversed(edges))
+
+
+def _chain_signature(states,edges):
+    f=(tuple(states),tuple(edges))
+    return min(f,_reverse_chain(*f))
+
+
+def build_graph_from_records(records,regions,*,sample,assembly,settings=EvidenceSettings(),
+                             blocked_keys=(),source=None,fetch_diagnostics=None):
+    """Pure evidence assembly, shared with the indexed-BAM path and fixtures."""
+    settings.validate()
+    regions=validate_regions(regions)
+    blocked=set(blocked_keys)
+    diag=Counter(fetch_diagnostics or {})
+    unique={}
+    conflicting=set()
+    sa_total=0
+    for i,r in enumerate(records,1):
+        if i>settings.max_fetched_records:
+            raise ValueError("Alignment record budget exceeded; no partial graph.")
+        sa_total+=len(r.sa_geometries)
+        if sa_total>MAX_SA_GEOMETRIES:
+            raise ValueError("SA geometry budget exceeded; reduce regions. No partial graph.")
+        if r.alignment.mapq==255 or r.alignment.mapq<settings.min_mapq or r.alignment.aligned_bases<settings.min_aligned_bases:
+            blocked.add(r.read_key)
+            diag["pure_input_excluded_mapq_or_length"]+=1
+            continue
+        key=(r.read_key,r.alignment.geometry)
+        if key in conflicting:
+            continue
+        if key in unique:
+            if unique[key]!=r:
+                # Conflicting detailed records of one geometry cannot silently
+                # contribute depth or structural evidence.
+                del unique[key]
+                conflicting.add(key)
+                blocked.add(r.read_key)
+                diag["conflicting_duplicate_geometries"]+=1
+            else:
+                diag["duplicate_observed_geometries"]+=1
+            continue
+        unique[key]=r
+    groups=defaultdict(list)
+    for r in unique.values():
+        groups[r.read_key].append(r)
+    diag["unique_eligible_alignment_records"]=len(unique)
+    diag["unique_eligible_read_keys"]=len(groups)
+    variant_support=defaultdict(set)
+    variant_gap=defaultdict(list)
+    linked={}
+    for key,rows in sorted(groups.items()):
+        ordered,why=_states_for_group(rows,settings,key in blocked)
+        diag["read_keys_"+why]+=1
+        if ordered is None:
+            continue
+        links=[]
+        for r,s in zip(ordered,ordered[1:]):
+            a,b=r.alignment,s.alignment
+            x,y=_exit(a),_entry(b)
+            if _reference_connection(x,y):
+                diag["contiguous_reference_split_pairs"]+=1
+                links.append(None)
+            elif not (_port_in_regions(x,regions) and _port_in_regions(y,regions)):
+                diag["split_pairs_outside_declared_regions"]+=1
+                links.append(None)
+            else:
+                pair=_pair(x,y)
+                if pair not in variant_support and len(variant_support)>=MAX_VARIANT_LINKS:
+                    raise ValueError("Distinct exact split-link budget exceeded; reduce regions.")
+                variant_support[pair].add(key)
+                variant_gap[pair].append(b.qstart-a.qend)
+                links.append((x,y,pair))
+        linked[key]=(ordered,links)
+    accepted={p:keys for p,keys in variant_support.items() if len(keys)>=settings.min_variant_read_keys}
+    diag["distinct_observed_variant_links"]=len(variant_support)
+    diag["accepted_variant_links"]=len(accepted)
+    cuts=defaultdict(set)
+    for pair in accepted:
+        for chrom,pos,_ in pair:
+            cuts[chrom].add(pos)
+
+    segments=[]
+    by_chrom=defaultdict(list)
+    ports={}
+    ref_pairs=[]
+    for region in regions:
+        points=sorted({region.start0,region.end0}|{p for p in cuts[region.chrom] if region.start0<p<region.end0})
+        local=[]
+        for a,b in zip(points,points[1:]):
+            sid=f"S{len(segments)+1}"
+            s=dict(id=sid,chrom=region.chrom,start0=a,end0=b)
+            segments.append(s)
+            local.append(s)
+            by_chrom[region.chrom].append(s)
+            ports[region.chrom,a,"L"]=(sid,"L")
+            ports[region.chrom,b,"R"]=(sid,"R")
+        for a,b in zip(local,local[1:]):
+            ref_pairs.append((a,b))
+    if len(segments)>MAX_SEGMENTS:
+        raise ValueError("Too many exact breakpoint fragments; raise variant support or reduce regions.")
+    evidence={s["id"]:dict(segment_id=s["id"],chrom=s["chrom"],start0=s["start0"],end0=s["end0"],
+               matched_alignment_bases=0,keys=set()) for s in segments}
+    ref_support=defaultdict(set)
+    # Calculate coverage only from actual detailed records, clipping at each
+    # segment. Multiple distinct alignments of one read can contribute bases.
+    # This is deliberately not a depth-to-copy-number calibration.
+    for r in unique.values():
+        a=r.alignment
+        for s in by_chrom.get(a.chrom,()):
+            if s["end0"]<=a.start0 or s["start0"]>=a.end0:
+                continue
+            bases=sum(max(0,min(s["end0"],hi)-max(s["start0"],lo)) for lo,hi in r.matched_blocks)
+            if bases:
+                e=evidence[s["id"]]
+                e["matched_alignment_bases"]+=bases
+                e["keys"].add(r.read_key)
+        if not r.structural_eligible or r.read_key in blocked:
+            continue
+        for left,right in ref_pairs:
+            if left["chrom"]==a.chrom and _block_spans(r.matched_blocks,left["end0"],settings.reference_anchor):
+                ref_support[left["id"],right["id"]].add(r.read_key)
+    depth=[]
+    for s in segments:
+        e=evidence[s["id"]]
+        n=len(e.pop("keys"))
+        depth.append(dict(e,n_distinct_read_keys=n,
+                          mean_matched_alignment_depth=e["matched_alignment_bases"]/(s["end0"]-s["start0"])))
+
+    junctions=[]
+    edge_evidence=[]
+    variant_ids={}
+    ref_ids={}
+    def add(a,b,kind,n,**extra):
+        jid=f"J{len(junctions)+1}"
+        junctions.append(dict(id=jid,a=dict(segment=a[0],side=a[1]),b=dict(segment=b[0],side=b[1]),kind=kind))
+        edge_evidence.append(dict(junction_id=jid,kind=kind,a_segment=a[0],a_side=a[1],
+                                  b_segment=b[0],b_side=b[1],n_distinct_read_keys=n,**extra))
+        return jid
+    for p,keys in sorted(accepted.items()):
+        variant_ids[p]=add(ports[p[0]],ports[p[1]],"variant",len(keys),
+                           boundary_a=list(p[0]),boundary_b=list(p[1]),
+                           min_query_gap_bp=min(variant_gap[p]),max_query_gap_bp=max(variant_gap[p]))
+    for left,right in ref_pairs:
+        pair=(left["id"],right["id"])
+        keys=ref_support[pair]
+        if len(keys)>=settings.min_reference_read_keys:
+            ref_ids[pair]=add((pair[0],"R"),(pair[1],"L"),"reference",len(keys),
+                               boundary_a=[left["chrom"],left["end0"],"R"],
+                               boundary_b=[right["chrom"],right["start0"],"L"],
+                               min_query_gap_bp=None,max_query_gap_bp=None)
+        else:
+            diag["reference_boundaries_below_support"]+=1
+    if len(junctions)>MAX_JUNCTIONS:
+        raise ValueError("Too many graph junctions; reduce regions.")
+
+    # For adjacent accepted variant links, tile their shared middle alignment
+    # with whole fragments and require this actual record to span every
+    # intervening (accepted) reference boundary. Otherwise split constraints.
+    def middle(record,first,last):
+        a=record.alignment
+        rows=[s for s in by_chrom[a.chrom] if a.start0<=s["start0"] and s["end0"]<=a.end0]
+        if not rows or rows[0]["start0"]!=a.start0 or rows[-1]["end0"]!=a.end0:
+            return None
+        edges=[]
+        for x,y in zip(rows,rows[1:]):
+            pair=(x["id"],y["id"])
+            if x["end0"]!=y["start0"] or pair not in ref_ids or not _block_spans(
+                    record.matched_blocks,x["end0"],settings.reference_anchor):
+                return None
+            edges.append(ref_ids[pair])
+        states=[s["id"]+a.strand for s in rows]
+        if a.strand=="-":
+            states.reverse()
+            edges.reverse()
+        if states[0]!=first or states[-1]!=last:
+            return None
+        return states,edges
+
+    chain_keys=defaultdict(set)
+    def retain(key,states,edges):
+        if not edges:
+            return
+        if len(edges)>64:
+            raise ValueError("An ordered constraint exceeds 64 transitions; reduce declared regions.")
+        chain_keys[_chain_signature(states,edges)].add(key)
+    for key,(ordered,links) in linked.items():
+        states=[]
+        edges=[]
+        for i,link in enumerate(links):
+            if link is None or link[2] not in variant_ids:
+                retain(key,states,edges)
+                states,edges=[],[]
+                continue
+            x,y,pair=link
+            first,last=_token(ports[x],False),_token(ports[y],True)
+            jid=variant_ids[pair]
+            if states:
+                bridge=middle(ordered[i],states[-1],first)
+                if bridge is not None:
+                    ss,ee=bridge
+                    states.extend(ss[1:]+[last])
+                    edges.extend(ee+[jid])
+                    continue
+                retain(key,states,edges)
+            states,edges=[first,last],[jid]
+        retain(key,states,edges)
+    chain_rows=[]
+    chains=[]
+    for i,((states,edges),keys) in enumerate(sorted(chain_keys.items()),1):
+        name=f"C{i}"
+        chains.append(dict(id=name,segments=list(states),junctions=list(edges)))
+        chain_rows.append(dict(chain_id=name,n_distinct_read_keys=len(keys),
+                               n_transitions=len(edges),segments=list(states),junctions=list(edges)))
+    graph=dict(schema_version=1,sample=sample,assembly=assembly,coordinate_system="0-based half-open",
+               segments=segments,junctions=junctions,chains=chains)
+    validate_graph(graph)
+    return dict(schema_version=1,method=METHOD,scope=SCOPE,source=source,
+                settings=asdict(settings),regions=[asdict(r) for r in regions],
+                diagnostics=dict(sorted(diag.items())),graph=graph,
+                segment_depth=depth,junction_evidence=edge_evidence,chain_evidence=chain_rows,
+                below_threshold_variant_links=[dict(boundary_a=list(p[0]),boundary_b=list(p[1]),
+                    n_distinct_read_keys=len(keys)) for p,keys in sorted(variant_support.items()) if p not in accepted])
+
+
+def build_graph_from_bam(path,regions,*,sample,assembly,confirmed=False,settings=EvidenceSettings()):
+    """Read an indexed local BAM, with an explicit fetch cap and no disk writes."""
+    if confirmed is not True:
+        raise ValueError("Confirm the BAM is unpaired ONT genomic sequencing for the declared sample/reference.")
+    settings.validate()
+    regions=validate_regions(regions)
+    try:
+        import pysam
+    except ImportError as exc:
+        raise ValueError("pysam is required for regional BAM reconstruction.") from exc
+    p=Path(path).expanduser().resolve(strict=True)
+    if not p.is_file() or p.suffix.lower()!=".bam":
+        raise ValueError("Provide a local coordinate-sorted indexed BAM.")
+    index=next((x for x in (Path(str(p)+".bai"),p.with_suffix(".bai")) if x.is_file()),None)
+    if index is None:
+        raise ValueError("Adjacent BAM .bai index not found.")
+    stamps={"bam":_stamp(p),"bai":_stamp(index)}
+    records=[]
+    sa_total=0
+    blocked=set()
+    diag=Counter()
+    with pysam.AlignmentFile(str(p),"rb",require_index=True,index_filename=str(index)) as bam:
+        if not bam.is_bam or not bam.check_index() or bam.header.to_dict().get("HD",{}).get("SO")!="coordinate":
+            raise ValueError("Use a coordinate-sorted indexed BAM.")
+        refs=dict(zip(bam.references,bam.lengths))
+        for region in regions:
+            if region.chrom not in refs or region.end0>refs[region.chrom]:
+                raise ValueError("Declared region exceeds the exact BAM reference dictionary.")
+        header_sha256=hashlib.sha256(str(bam.header).encode()).hexdigest()
+        for region in regions:
+            for r in bam.fetch(region.chrom,region.start0,region.end0):
+                diag["fetched_records"]+=1
+                if diag["fetched_records"]>settings.max_fetched_records:
+                    raise ValueError("BAM fetch record budget exceeded; reduce regions. No partial graph.")
+                if r.is_unmapped or r.is_secondary or not r.query_name or r.query_name=="*":
+                    diag["excluded_unmapped_secondary_or_name"]+=1
+                    continue
+                key=(str(r.get_tag("RG")) if r.has_tag("RG") else "",r.query_name)
+                if r.is_paired or r.is_duplicate or r.is_qcfail:
+                    blocked.add(key)
+                    diag["excluded_flags"]+=1
+                    continue
+                try:
+                    a=alignment_from_cigar(r.reference_name,r.reference_start+1,
+                        "-" if r.is_reverse else "+",r.cigarstring or "",r.mapping_quality)
+                    if a.end0>refs[a.chrom] or a.end0!=r.reference_end:
+                        raise ValueError("Reference span outside header or CIGAR mismatch.")
+                except (ValueError,TypeError):
+                    blocked.add(key)
+                    diag["excluded_cigar_or_span"]+=1
+                    continue
+                if a.mapq==255 or a.mapq<settings.min_mapq or a.aligned_bases<settings.min_aligned_bases:
+                    blocked.add(key)
+                    diag["excluded_mapq_or_length"]+=1
+                    continue
+                sa=r.get_tag("SA") if r.has_tag("SA") else ""
+                record=observed_record(key,a,not r.is_supplementary,sa,settings)
+                sa_total+=len(record.sa_geometries)
+                if sa_total>MAX_SA_GEOMETRIES:
+                    raise ValueError("SA geometry budget exceeded; reduce regions. No partial graph.")
+                records.append(record)
+    if not _same_inputs(stamps):
+        raise ValueError("BAM or index changed during extraction.")
+    return build_graph_from_records(records,regions,sample=sample,assembly=assembly,
+        settings=settings,blocked_keys=blocked,source=dict(input_stamps=stamps,
+        bam_header_sha256=header_sha256,platform="User-declared Oxford Nanopore",
+        reference_scope="Assembly user-declared; exact header contig bounds checked, reference sequence identity not verified.",
+        identity_scope="File stamps and BAM header hash, not full BAM checksum."),fetch_diagnostics=diag)
+
+
+def reconstruct_bam_regions(path,regions,*,sample,assembly,confirmed=False,
+                            settings=EvidenceSettings(),limits=SearchLimits()):
+    """Direct bounded local BAM → independent graph → generated candidates."""
+    evidence=build_graph_from_bam(path,regions,sample=sample,assembly=assembly,
+                                 confirmed=confirmed,settings=settings)
+    result=reconstruct(evidence["graph"],limits)
+    result["candidate_engine_scope"]=result["scope"]
+    result["scope"]=SCOPE+" Circular candidates are generated by bounded oriented-walk enumeration, not a physical ecDNA classification."
+    result["bam_evidence"]=evidence
+    return result

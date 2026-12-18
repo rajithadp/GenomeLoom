@@ -13,7 +13,9 @@ import plotly.graph_objects as go
 
 from genomeloom.junction_evidence import Alignment, Endpoint
 
-COLORS = {"+": "#267E77", "-": "#7765A8"}
+from genomeloom.visual_style import SV_COLORS, PLOT_BACKGROUND, plot_style
+
+COLORS = {"+": SV_COLORS["DUP"], "-": SV_COLORS["BND"]}
 SOURCE_LABELS = {
     "record_CIGAR": "Detailed BAM record",
     "SA_reported_span": "Approximate SA-reported span",
@@ -133,15 +135,15 @@ def make_read_pair_figure(pair: ReadPairGeometry, flank_bp: int | None = None) -
             marker=dict(color=COLORS[a.strand],
                         line=dict(color=COLORS[a.strand], width=1.5),
                         pattern=dict(shape="/" if a.coordinate_basis == "SA_reported_span" else "",
-                                     solidity=0.22, fgcolor="#FFFFFF")),
+                                     solidity=0.22, fgcolor=PLOT_BACKGROUND)),
             hovertemplate=hover,
         ))
     lo, hi = pair.join_bounds
     if lo == hi:
-        fig.add_vline(x=lo, line_dash="dot", line_color="#C18439", line_width=2)
+        fig.add_vline(x=lo, line_dash="dot", line_color=SV_COLORS["INV"], line_width=2)
     else:
-        fig.add_vrect(x0=lo, x1=hi, fillcolor="#D9A15D", opacity=0.28,
-                      line_color="#C18439", line_width=1, layer="below")
+        fig.add_vrect(x0=lo, x1=hi, fillcolor=SV_COLORS["INV"], opacity=0.28,
+                      line_color=SV_COLORS["INV"], line_width=1, layer="below")
     if flank_bp is None:
         xrange = [0, pair.read_length]
     else:
@@ -149,6 +151,7 @@ def make_read_pair_figure(pair: ReadPairGeometry, flank_bp: int | None = None) -
             raise ValueError("Junction flank must be a positive integer.")
         xrange = [max(0, lo-flank_bp), min(pair.read_length, hi+flank_bp)]
     fig.update_layout(
+        **plot_style(),
         height=285, margin=dict(l=110, r=20, t=48, b=58), barmode="overlay",
         title=dict(text=pair.join_label, x=0.02, xanchor="left", font=dict(size=15)),
         xaxis=dict(title="Original read position (bp; 0-based half-open)",

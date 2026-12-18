@@ -27,9 +27,12 @@ def main():
     parser.add_argument("--confirm-pairing", action="store_true")
     parser.add_argument("--dashboard", action="store_true", help="Also compare dashboard values with the existing report")
     parser.add_argument("--multilayer", action="store_true", help="Compare plotted coordinates with the same report")
+    parser.add_argument("--publication", action="store_true", help="Check figure presets and checksummed export package (requires --multilayer)")
     parser.add_argument("--gene-gtf", help="Optional compatible local gene GTF or GTF.gz for the multilayer check")
     parser.add_argument("--regulatory-bed", help="Optional compatible local regulatory BED or BED.gz for the multilayer check")
     args = parser.parse_args()
+    if args.publication and not args.multilayer:
+        parser.error("--publication requires --multilayer.")
     if (args.gene_gtf or args.regulatory_bed) and not args.multilayer:
         parser.error("Annotation paths require --multilayer.")
     if not args.confirm_pairing:
@@ -287,12 +290,74 @@ def main():
                                      for r in data["junctions"] for _ in range(2))
             check("Reconstruction circular junction occurrence markers (single closure per layer)",
                   Counter((c[1],a) for t in marker_traces for c,a in zip(t.customdata,t.theta))==expected_markers)
+        if args.publication:
+            from genomeloom.multilayer_data import LAYERS
+            from genomeloom.publication_figure import prepare_publication_figure, build_figure_package
+            from hashlib import sha256 as digest
+            layouts=[("Linear tracks",make_multilayer_figure(
+                data,tuple(t for t in LAYERS if t!="BAM candidate scans"),
+                selected_fragment=chosen["order"],focus=True))]
+            if data["topology"]=="Reported cyclic path":
+                layouts.append(("Circular tracks",make_circular_multilayer_figure(
+                    data,tuple(t for t in LAYERS if t!="BAM candidate scans"),
+                    selected_fragment=chosen["order"])))
+            data_before=json.dumps(data,sort_keys=True,allow_nan=False)
+            report_before=json.dumps(shared,sort_keys=True,allow_nan=False)
+            visible=tuple(t for t in LAYERS if t!="BAM candidate scans")
+            def geometry(payload):
+                return [{k:v for k,v in trace.items() if k!="textfont"} for trace in payload["data"]]
+            exact=True
+            package_ok=True
+            copy_ok=True
+            dimensions_ok=True
+            caption_ok=True
+            for layout,base in layouts:
+                original=base.to_json()
+                result=prepare_publication_figure(data,base,visible_layers=visible,layout=layout,
+                    selected_fragment=chosen["order"],focus=layout=="Linear tracks",profile="Manuscript")
+                config=result["config"]["toImageButtonOptions"]
+                exported=json.loads(result["plotly_json"])
+                exact &= geometry(exported)==geometry(json.loads(original)) and base.to_json()==original
+                dimensions_ok &= (config["format"]=="svg" and exported["layout"]["width"]==config["width"]
+                                  and exported["layout"]["height"]==config["height"])
+                if layout=="Linear tracks":
+                    dimensions_ok &= exported["layout"]["xaxis"]["range"]==[chosen["path_start0"],chosen["path_end0"]]
+                else:
+                    axis=exported["layout"]["polar"]["angularaxis"]
+                    offsets=sorted({(k*offset)//4 for k in range(4)})
+                    dimensions_ok &= axis["tickvals"]==[360*x/offset for x in offsets]
+                    dimensions_ok &= axis["ticktext"]==[f"{x:,} bp" for x in offsets]
+                with zipfile.ZipFile(io.BytesIO(build_figure_package(data,result))) as z:
+                    manifest=json.loads(z.read("manifest.json"))
+                    payload=json.loads(z.read("figure_data.json"))
+                    caption=z.read("figure_caption.txt").decode("utf-8")
+                    copy_ok &= all(payload.get(k)==v for k,v in data.items())
+                    copy_ok &= payload["visible_layers"]==list(visible) and payload["selected_fragment"]==chosen["order"]
+                    package_ok &= (manifest["source_report_sha256"]==data["source_report_sha256"]
+                                   and manifest["figure_config"]==result["config"]
+                                   and manifest["figure_settings"]==result["settings"]
+                                   and {f["name"] for f in manifest["files"]}==set(z.namelist())-{"manifest.json"})
+                    package_ok &= all(digest(z.read(f["name"])).hexdigest()==f["sha256"]
+                                      and len(z.read(f["name"]))==f["bytes"] for f in manifest["files"])
+                    caption_ok &= (data["source_report_sha256"] in caption and
+                                   "Hidden layers (retained in full JSON): BAM candidate scans." in caption
+                                   and "not establish physical ecDNA" in caption)
+            check("Publication exact trace geometry and source hover records",exact)
+            check("Publication SVG dimensions, focused viewport and circular path landmarks",dimensions_ok)
+            check("Publication full hidden and visible evidence retained",copy_ok)
+            check("Publication package manifest and payload checksums",package_ok)
+            check("Publication caption source identity, hidden layers and scope",caption_ok)
+            check("Publication source data and report unmodified",
+                  json.dumps(data,sort_keys=True,allow_nan=False)==data_before and
+                  json.dumps(shared,sort_keys=True,allow_nan=False)==report_before)
         print("Reconstruction graph sequence occurrences:",len(cn),
               "(distinct source graph lines:",len({r["graph_line"] for r in cn}),")")
         print("Multilayer annotation pieces:",len(data["annotation_pieces"]))
         print("Multilayer classifier pieces:",len(data["classifier_pieces"]))
         print("Multilayer structural junction occurrences:",len(data["junctions"]))
     label="PROJECT LOADER"+(" AND DASHBOARD" if args.dashboard else "")+(" AND MULTILAYER" if args.multilayer else "")
+    if args.publication:
+        label+=" AND PUBLICATION"
     print(f"ALL {n} {label} VALIDATION CHECKS PASSED")
     print("Scope: discovery, confirmed input reuse and report regression only; no new biological validation.")
 

@@ -6,9 +6,12 @@ import pandas as pd
 import streamlit as st
 
 from genomeloom.multilayer_data import build_multilayer_data, LAYERS, SCOPE
-from genomeloom.multilayer_plot import make_multilayer_figure, figure_config
+from genomeloom.multilayer_plot import make_multilayer_figure
 from genomeloom.multilayer_circular_plot import make_circular_multilayer_figure
 from genomeloom.multilayer_inspection import fragment_inspection, CN_LAYER
+from genomeloom.publication_figure import (
+    PROFILES, prepare_publication_figure, build_figure_package,
+)
 
 
 def _junction_table(junctions):
@@ -83,6 +86,11 @@ def show_multilayer_view(report):
         focus=st.checkbox("Focus selected fragment",value=False,key=f"multilayer_focus_{token}")
     visible=st.multiselect("Visible layers",LAYERS,default=list(LAYERS),key="multilayer_visible_layers")
     labels=st.checkbox("Show labels (fragments and linear intervals)",value=True,key="multilayer_labels")
+    with st.expander("Figure settings"):
+        profile=st.selectbox("Figure profile",PROFILES,key="multilayer_figure_profile",
+            help="Presentation settings only. All graph coordinates and evidence remain unchanged.")
+        title=st.text_input("Custom figure title (optional)",max_chars=120,
+                           key=f"multilayer_figure_title_{token}")
     fig=None
     try:
         if layout=="Circular tracks":
@@ -91,28 +99,52 @@ def show_multilayer_view(report):
             fig=make_multilayer_figure(data,visible,labels=labels,selected_fragment=chosen,focus=focus)
     except ValueError as exc:
         st.warning(str(exc))
-    b=st
     if fig is not None:
-        config=figure_config(data,fig,layout="circular" if layout=="Circular tracks" else "linear")
-        st.plotly_chart(fig,use_container_width=True,config=config,key="multilayer_figure")
-        if layout=="Circular tracks":
-            st.caption("Rings, outer to inner: Fragments"+''.join(" → "+x for x in LAYERS if x in visible)+
-                       ". Overlapping intervals occupy adjacent rings. Blank rings do not imply absence. "
-                       "The closure is drawn once at the origin.")
+        try:
+            publication=prepare_publication_figure(data,fig,visible_layers=visible,layout=layout,
+                labels=labels,selected_fragment=chosen,focus=focus,profile=profile,title=title)
+            package=build_figure_package(data,publication)
+        except (ValueError,TypeError,KeyError) as exc:
+            st.warning(f"Cannot prepare figure export: {exc}")
+            publication=None
+        if publication is not None:
+            config=publication["config"]
+            st.plotly_chart(publication["figure"],use_container_width=True,config=config,key="multilayer_figure")
+            if layout=="Circular tracks":
+                st.caption("Rings, outer to inner: Fragments"+''.join(" → "+x for x in LAYERS if x in visible)+
+                           ". Overlapping intervals occupy adjacent rings. Blank rings do not imply absence. "
+                           "The closure is drawn once at the origin.")
+            else:
+                st.caption("Drag to zoom. For a cyclic path, both closure markers refer to the same check.")
+            st.caption("Hover for retained source coordinates and occurrence IDs. Repeated junction occurrences "
+                       "can share a scan ID. No candidate detected does not establish junction or ecDNA absence.")
+            st.subheader("Export figure")
+            dims=config["toImageButtonOptions"]
+            st.caption(f"Use the plot camera for a scalable SVG ({dims['width']:,} × {dims['height']:,} px). "
+                       "Use Focus selected fragment for a reproducible cropped viewport; free browser zoom is not saved in the package.")
+            st.download_button("Download figure package (ZIP)",package,
+                               publication["filename_stem"]+"_figure_package.zip",mime="application/zip",key="multilayer_package")
+            st.caption("Includes standalone HTML, figure data, a draft caption, editable Plotly JSON and a checksum manifest. "
+                       "SVG is downloaded separately using the plot camera. Review the caption and source/sample metadata before sharing.")
+            with st.expander("Individual figure downloads"):
+                a,b,c=st.columns(3)
+                a.download_button("Interactive figure (HTML)",publication["html"],
+                    publication["filename_stem"]+".html",mime="text/html",key="multilayer_html")
+                b.download_button("Full figure data (JSON)",publication["figure_data_json"],
+                    f'genomeloom_path_{data["path_id"]}_multilayer.json',mime="application/json",key="multilayer_json")
+                c.download_button("Draft figure caption (TXT)",publication["caption"],
+                    publication["filename_stem"]+"_caption.txt",mime="text/plain",key="multilayer_caption")
+            st.caption("All figure data preserve the complete path and hidden layers. Individual candidate read identifiers "
+                       "are not included.")
         else:
-            st.caption("Drag to zoom. For a cyclic path, both closure markers refer to the same check.")
-        st.caption("Hover for source coordinates and occurrence IDs. Use the camera to export SVG. "
-                   "Repeated junction occurrences can share a scan ID. No candidate detected does not establish junction or ecDNA absence.")
-        a,b=st.columns(2)
-        a.download_button("Download interactive figure (HTML)",
-            fig.to_html(full_html=True,include_plotlyjs=True,config=config),
-            config['toImageButtonOptions']['filename']+'.html',mime="text/html",key="multilayer_html")
-    export=dict(data,visible_layers=list(visible),show_labels=labels,
-                layout=layout,selected_fragment=chosen,focus_selected_fragment=focus)
-    b.download_button("Download full figure data (JSON)",json.dumps(export,ensure_ascii=False,indent=2),
-        f'genomeloom_path_{data["path_id"]}_multilayer.json',mime="application/json",key="multilayer_json")
-    st.caption("HTML preserves the selected layout and viewport; JSON retains all coordinate records and "
-               "assessment statuses. Neither export includes individual candidate read identifiers.")
+            fig=None
+    if fig is None:
+        # Keep a complete data download available if the requested renderer
+        # exceeded its mark/ring budget or export preparation failed.
+        export=dict(data,visible_layers=list(visible),show_labels=labels,
+                    layout=layout,selected_fragment=chosen,focus_selected_fragment=focus)
+        st.download_button("Download full figure data (JSON)",json.dumps(export,ensure_ascii=False,indent=2),
+            f'genomeloom_path_{data["path_id"]}_multilayer.json',mime="application/json",key="multilayer_json")
     cn=next(r for r in data["track_status"] if r["layer"]==CN_LAYER)
     if CN_LAYER in visible:
         if cn["status"]!="Audited":

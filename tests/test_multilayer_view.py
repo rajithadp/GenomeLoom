@@ -40,6 +40,11 @@ def test_visualisation_snapshot_reuse_and_invalidation(tmp_path, monkeypatch):
         assert not at.error and not at.exception
         assert len(at.get("plotly_chart"))==1
         assert next(x for x in at.selectbox if x.label=="Inspect fragment occurrence").value==2
+        at.selectbox(key="multilayer_figure_profile").set_value("Manuscript").run()
+        next(x for x in at.text_input if x.label=="Custom figure title (optional)").set_value("Fixture architecture").run()
+        assert not at.error and not at.exception
+        assert len(at.get("plotly_chart"))==1
+        assert len(at.get("download_button"))>=4
         assert at.session_state["integrated_amplicon_snapshot"]["report"]==r
         navigate_amplicon(at, "Integrated report")
         assert not at.error and not at.exception

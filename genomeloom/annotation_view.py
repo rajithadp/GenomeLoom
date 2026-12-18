@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from genomeloom.visual_style import chromosome_palette, TRACK_COLORS, REVERSE_OUTLINE, PLOT_BACKGROUND, CN_BASELINE, plot_style
 from genomeloom.path_annotations import ORIGINS, parse_features, project_features
 
 DEMO_GTF = """chr11\tdemo\tgene\t1010000\t1060000\t.\t+\t.\tgene_id "DEMO_G1"; gene_name "Demo gene A";
@@ -58,16 +59,14 @@ def _track_input(track, fmt):
 def make_annotation_figure(fragments, pieces, circular):
     """Linearized path plot; proportional spans and unambiguous hover coordinates."""
     fig = go.Figure()
-    colors = ("#477ca0","#288574","#8a6cb0","#ba6e48","#687c9b","#4d928a")
-    chromosomes = sorted({r["chrom"] for r in fragments})
-    palette = dict(zip(chromosomes, (colors[i%len(colors)] for i in range(len(chromosomes)))))
+    palette = chromosome_palette(r["chrom"] for r in fragments)
     seen = set()
     for r in fragments:
         start,end = r["path_start0"],r["path_end0"]
         chrom = r["chrom"]
         fig.add_trace(go.Bar(x=[end-start],base=[start],y=[0],orientation="h",
                              name=chrom,legendgroup=chrom,showlegend=chrom not in seen,
-                             marker=dict(color=palette[chrom],line=dict(color="#ffffff",width=1)),
+                             marker=dict(color=palette[chrom],line=dict(color=REVERSE_OUTLINE if r["orientation"]=="-" else PLOT_BACKGROUND,width=1)),
                              width=.72,text=[f'{r["fragment_order"]}: S{r["segment_id"]}{r["orientation"]}'],
                              textposition="inside",hovertemplate=(
                                  f'Fragment {r["fragment_order"]} · S{r["segment_id"]}{r["orientation"]}'
@@ -102,7 +101,7 @@ def make_annotation_figure(fragments, pieces, circular):
                 x=[p["path_end0"]-p["path_start0"] for p in pp],
                 base=[p["path_start0"] for p in pp],y=[l for l,_ in group],orientation="h",
                 width=.65, name=f"{track} — {'whole in fragment' if full else 'partial piece'}",
-                marker_color=("#7869a8" if track=="Genes" else "#dc9a43"),
+                marker_color=TRACK_COLORS.get(track,TRACK_COLORS["Regulatory intervals"]),
                 marker_pattern_shape="" if full else "/",customdata=custom,
                 text=[p["feature_name"] for p in pp],textposition="inside",
                 hovertemplate=("%{customdata[0]} (%{customdata[1]})<br>Fragment %{customdata[6]}"
@@ -113,8 +112,9 @@ def make_annotation_figure(fragments, pieces, circular):
         ticktext.append(track)
         lane_base += len(ends)+1
     for r in fragments[:-1]:
-        fig.add_vline(x=r["path_end0"],line_dash="dot",line_color="#899199",opacity=.45)
+        fig.add_vline(x=r["path_end0"],line_dash="dot",line_color=CN_BASELINE,opacity=.45)
     fig.update_layout(
+        **plot_style(),
         barmode="overlay", height=min(1450,max(470,265+38*lane_base)),
         xaxis=dict(title="Position along reported path (bp; 0-based half-open)",range=[0,fragments[-1]["path_end0"]]),
         yaxis=dict(tickmode="array",tickvals=tickvals,ticktext=ticktext,range=[lane_base-.2,-.8]),

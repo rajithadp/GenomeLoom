@@ -16,6 +16,7 @@ from genomeloom.native_workspace_data import (
 )
 from genomeloom.reconciliation_workspace_data import candidate_table, candidate_tsv, digest
 
+from genomeloom.visual_style import REVERSE_OUTLINE, PLOT_BACKGROUND
 from genomeloom.topology_style import (
     chromosome_palette, occurrence_label, circular_layout as circle_style, linear_layout,
     topology_plot_config, CIRCLE_LABEL_MIN_DEGREES, LINE_LABEL_MIN_FRACTION,
@@ -63,7 +64,7 @@ def make_native_figure(inventory, record_id, *, circular_layout=None, palette=No
             hover.append(text)
         common=dict(name=escape(chrom),legendgroup=escape(chrom),showlegend=chrom not in shown,
                     marker=dict(color=palette[chrom],
-                                line=dict(color="#344b60" if strand=="-" else "#ffffff",width=1.5)),
+                                line=dict(color=REVERSE_OUTLINE if strand=="-" else PLOT_BACKGROUND,width=1.5)),
                     hovertext=hover,hovertemplate="%{hovertext}<extra></extra>")
         shown.add(chrom)
         if circular:
