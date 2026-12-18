@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Add caller-independent exact oriented junction disagreement graphs, preserving source-qualified path incidence, repeated transitions, cyclic closure and caller-native abundance. Shared/caller-only/unassessed relationships have explicit exploratory scope. Includes independent source transition replay of previously validated AA–CoRAL overlap groups under both coordinate scenarios; no read support or consensus claim, no Genome Browser changes.
+
 - Support explicit CoRAL `Path=` linear records alongside `Cycle=` records, retaining source labels and the original fields through unified architecture import and checking exact independent mixed-record inventory. Legacy AA source/sink and duplicate-ID checks remain in force.
 
 - Add a caller-independent architecture snapshot engine for AA/CoRAL cycles and Decoil reconstructions, preserving native IDs, ordered occurrences, source checksums and separate abundance semantics. Explicit unresolved/assumed/user-attested origin declarations, reusable canonical geometry and junction occurrence representation; checksum-pinned real-inventory replay validator. General Genome Browser unchanged; no caller pairing or consensus.

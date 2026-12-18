@@ -579,6 +579,48 @@ declarations. Supply `--cross-caller-root`, `--decoil-root` and `--out`.
 The two real datasets are not compared as matched specimens, and this
 validation does not establish a coordinate origin or reconstruction accuracy.
 
+### Cross-caller oriented junction disagreement graph (experimental engine)
+
+The `genomeloom.junction_disagreement` module accepts two explicitly selected
+groups of unified caller-native inventories. Within each side every source
+file and path record has a qualified identifier, so records with the same
+numeric path ID in different amplicons stay distinct. Reference assembly
+must be the same and each origin must be declared; unresolved origins
+cannot be used. Unverified specimen pairing and exploratory coordinate
+assumptions remain explicitly marked. The module does not automatically
+pair paths, infer a common specimen or compare copy counts with Decoil
+estimated proportions.
+
+The graph contains a node for each retained reference side at a 0-based
+interbase boundary, and an undirected edge for each distinct exact oriented
+non-collinear adjacency (including self-loops). Edges carry every original
+path transition, with source-qualified path identifiers, fragment occurrence
+indices, fragment IDs, source line numbers, traversal boundary offsets,
+exit/entry retained sides and explicit cyclic closure status. Adjacent
+collinear sequence continuations are excluded. All transitions are
+cross-checked against the unified canonical junction occurrence inventory.
+Repeated junction occurrences within a path and repeated reported paths
+remain separate; counts are not counts of molecules or reads. Every path,
+including a path with no non-collinear junctions, remains in the inventory.
+
+Both sides' reported paths are compared as sets of exact junction keys.
+Shared, caller-A-only and caller-B-only reports are descriptive categories,
+not claims of biological presence/absence or an assessment of caller
+accuracy. If either inventory contains no reported paths, edge relationships
+against it remain unassessed. No junction tolerance, realignment, forced
+assignment, path reconstruction, scoring or consensus is performed.
+
+`validate_junction_disagreement.py` checks the existing COLO320DM AA/CoRAL
+source manifest and replays the prior graph-footprint overlap components
+under both origin scenarios. It independently derives all native path
+junction transitions and checks source-qualified incidence rows, multiplicities
+and categories. Unmatched components are retained but not compared. The
+two separately exported JSON reports and group TSV must not be interpreted
+as evidence of specimen identity or verified coordinate origin. Decoil
+adaptation is covered by invented fixtures, not a matched real-data Decoil
+comparison. This is a separate ecDNA analysis engine; it does not change
+the Genome Browser or add a new UI yet.
+
 ### All-path architecture reconciliation
 
 In **Architecture comparison**, select **Entire path inventories**. The
