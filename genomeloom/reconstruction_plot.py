@@ -6,6 +6,7 @@ import plotly.graph_objects as go
 from genomeloom.topology_style import (
     chromosome_palette, occurrence_label, circular_layout, linear_layout,
     CIRCLE_LABEL_MIN_DEGREES, LINE_LABEL_MIN_FRACTION,
+    CIRCLE_RING_BASE, CIRCLE_RING_THICKNESS, CIRCLE_RING_OUTLINE_WIDTH,
 )
 from genomeloom.visual_style import REVERSE_OUTLINE, PLOT_BACKGROUND
 
@@ -38,13 +39,13 @@ def make_generated_candidate_figure(candidate, *, circular=True):
                +"<extra></extra>")
         common=dict(name=escape(chrom),legendgroup=escape(chrom),
             showlegend=chrom not in seen,marker=dict(color=palette[chrom],
-                line=dict(color=REVERSE_OUTLINE if orientation=="-" else PLOT_BACKGROUND,width=1.5)),
+                line=dict(color=REVERSE_OUTLINE if orientation=="-" else PLOT_BACKGROUND,width=CIRCLE_RING_OUTLINE_WIDTH if circular else 1.5)),
             hovertemplate=hover)
         seen.add(chrom)
         if circular:
             width=360*(b-a)/total
             theta=360*(a+b)/(2*total)
-            fig.add_trace(go.Barpolar(r=[.36],base=[.64],theta=[theta],width=[width],**common))
+            fig.add_trace(go.Barpolar(r=[CIRCLE_RING_THICKNESS],base=[CIRCLE_RING_BASE],theta=[theta],width=[width],**common))
             if width>=CIRCLE_LABEL_MIN_DEGREES:
                 labels.append(label)
                 angles.append(theta)

@@ -2,6 +2,11 @@
 from __future__ import annotations
 
 from genomeloom.visual_style import COLORS, chromosome_palette, plot_style, PLOT_BACKGROUND
+# Radius is normalized to one, independent of total traversal length. Only the
+# radial appearance changes; segment midpoints and angular widths stay exact.
+CIRCLE_RING_THICKNESS = .06
+CIRCLE_RING_BASE = 1.0 - CIRCLE_RING_THICKNESS
+CIRCLE_RING_OUTLINE_WIDTH = .9
 CIRCLE_LABEL_MIN_DEGREES = 25
 LINE_LABEL_MIN_FRACTION = .10
 
@@ -12,7 +17,7 @@ def occurrence_label(occurrence, strand):
 
 
 def circular_layout(total_bp, wording):
-    """Keep enough space around a larger ring for short, exterior labels."""
+    """Keep enough space around the narrow ring for short, exterior labels."""
     return dict(
         **plot_style(),
         height=500,

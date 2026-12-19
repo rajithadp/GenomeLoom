@@ -11,7 +11,10 @@ from genomeloom.multilayer_plot import (
 )
 from genomeloom.visual_style import (GRID, SELECTED_OUTLINE, REVERSE_OUTLINE,
     PLOT_BACKGROUND, cn_colorscale, plot_style)
-from genomeloom.topology_style import chromosome_palette, occurrence_label, CIRCLE_LABEL_MIN_DEGREES
+from genomeloom.topology_style import (
+    chromosome_palette, occurrence_label, CIRCLE_LABEL_MIN_DEGREES,
+    CIRCLE_RING_THICKNESS, CIRCLE_RING_OUTLINE_WIDTH,
+)
 
 
 def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True, selected_fragment=None):
@@ -43,7 +46,9 @@ def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True,
         units+=max(n,1)+.3
     if units>20:
         raise ValueError("Too many overlapping circular tracks. Hide layers or use Linear tracks; no data have been truncated.")
-    step=.72/units
+    # Reserve a fixed narrow chromosome ring. With only a few selected layers,
+    # cap lane spacing so the tracks do not expand into a solid doughnut.
+    step=min(.08,.72/units)
     fig=go.Figure()
     def bars(rows,base,thickness,**kw):
         fig.add_trace(go.Barpolar(
@@ -54,14 +59,14 @@ def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True,
         fig.add_trace(go.Scatterpolar(theta=list(range(0,361,5)),r=[radius]*73,
             mode="lines",line=dict(color=GRID,width=1),hoverinfo="skip",showlegend=False))
     outer=1.08
-    fragment_base=outer-1.25*step
+    fragment_base=outer-CIRCLE_RING_THICKNESS
     palette=chromosome_palette(r["chrom"] for r in data["fragments"])
     for chrom,color in palette.items():
         rows=[r for r in data["fragments"] if r["chrom"]==chrom]
-        bars(rows,fragment_base,1.25*step,name=_safe(chrom),marker=dict(color=color,
+        bars(rows,fragment_base,CIRCLE_RING_THICKNESS,name=_safe(chrom),marker=dict(color=color,
             line=dict(color=[SELECTED_OUTLINE if chosen and r["order"]==chosen["order"] else
                              REVERSE_OUTLINE if r["orientation"]=="-" else PLOT_BACKGROUND for r in rows],
-                      width=[3 if chosen and r["order"]==chosen["order"] else .9 for r in rows])),
+                      width=[3 if chosen and r["order"]==chosen["order"] else CIRCLE_RING_OUTLINE_WIDTH for r in rows])),
             customdata=[[r["order"],_safe(r["segment_id"]),_safe(r["chrom"]),r["source_start"],
                          r["source_end"],r["orientation"],r["path_start0"],r["path_end0"]] for r in rows],
             hovertemplate=("Occurrence %{customdata[0]} · S%{customdata[1]}%{customdata[5]}<br>"
@@ -73,7 +78,7 @@ def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True,
             fig.add_trace(go.Scatterpolar(theta=[angle((r["path_start0"]+r["path_end0"])/2) for r in rows],
                 r=[outer+.07]*len(rows),mode="text",text=[occurrence_label(r["order"],r["orientation"]) for r in rows],
                 textfont=dict(size=11),hoverinfo="skip",showlegend=False))
-    edge=outer-1.6*step
+    edge=fragment_base-.035
     for layer,(n,rows) in packed.items():
         radii=[edge-(i+.5)*step for i in range(n)]
         for radius in radii:

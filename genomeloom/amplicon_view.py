@@ -13,6 +13,7 @@ from genomeloom.visual_style import REVERSE_OUTLINE, PLOT_BACKGROUND
 from genomeloom.topology_style import (
     chromosome_palette, occurrence_label, circular_layout, linear_layout,
     topology_plot_config, CIRCLE_LABEL_MIN_DEGREES, LINE_LABEL_MIN_FRACTION,
+    CIRCLE_RING_BASE, CIRCLE_RING_THICKNESS, CIRCLE_RING_OUTLINE_WIDTH,
 )
 
 _MAX_BYTES = 20 * 1024 * 1024
@@ -34,12 +35,12 @@ def make_path_figure(path: ReconstructedPath) -> go.Figure:
         name = escape(s.chrom)
         common = dict(name=name, legendgroup=name, showlegend=name not in seen,
                       marker=dict(color=palette[s.chrom],
-                                  line=dict(color=REVERSE_OUTLINE if f.orientation=="-" else PLOT_BACKGROUND, width=1.5)),
+                                  line=dict(color=REVERSE_OUTLINE if f.orientation=="-" else PLOT_BACKGROUND, width=CIRCLE_RING_OUTLINE_WIDTH if path.circular else 1.5)),
                       hovertemplate=hover)
         if path.circular:
             width = 360 * s.length_bp / path.length_bp
             theta = 360 * (offset + s.length_bp / 2) / path.length_bp
-            fig.add_trace(go.Barpolar(r=[0.36], base=[0.64], theta=[theta],
+            fig.add_trace(go.Barpolar(r=[CIRCLE_RING_THICKNESS], base=[CIRCLE_RING_BASE], theta=[theta],
                                       width=[width], **common))
             if width >= CIRCLE_LABEL_MIN_DEGREES:
                 label_angles.append(theta)
