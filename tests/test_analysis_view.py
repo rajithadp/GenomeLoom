@@ -14,6 +14,9 @@ def test_guided_analysis_examples_and_workspace_separation(tmp_path,monkeypatch)
     assert at.sidebar.radio(key="workspace_mode").value=="Genome viewer"
     at.sidebar.radio(key="workspace_mode").set_value("ecDNA analysis").run()
     assert not at.exception
+    assert at.radio(key="guided_workflow").value=="Automatic analysis (GenomeLoom)"
+    assert not any(b.key=="automatic_run" for b in at.button)
+    at.radio(key="guided_workflow").set_value("New analysis (Decoil)").run()
     assert next(x for x in at.button if x.label=="Check inputs and engine").disabled
     at.radio(key="guided_workflow").set_value("Example results").run()
     assert not at.exception and not at.error
