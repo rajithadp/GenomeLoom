@@ -5,13 +5,13 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "genomeloom"
 version = "0.2.3"
-description = "A gTrack-style viewer for Oxford Nanopore wf-human-variation and wf-somatic-variation outputs: copy number, SV junctions, genes and phased methylation."
+description = "Interactive genome visualisation and experimental ecDNA candidate reconstruction from long-read sequencing, integrating copy number, structural variants, gene annotations and methylation."
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Rajitha Don" }]
-keywords = ["nanopore", "structural variants", "copy number", "methylation", "genome browser", "streamlit"]
+keywords = ["bioinformatics", "cancer genomics", "ecDNA", "nanopore", "long-read sequencing", "structural variants", "copy number", "methylation", "genome browser", "breakpoint graph", "streamlit"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Science/Research",
