@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from genomeloom.visual_style import overlap_colorscale, plot_style
 from genomeloom.amplicon_matching import (
     ASSEMBLIES, ORIGINS, PROVENANCE, SCOPE, load_graph_directory,
 )
@@ -28,7 +29,7 @@ def _matrix(report, metric):
     fig = go.Figure(go.Heatmap(
         x=[escape(v) for v in data["x"]], y=[escape(v) for v in data["y"]],
         z=data["z"], customdata=data["customdata"], zmin=0, zmax=1,
-        colorscale=[[0, "#eff2f4"], [.45, "#9abac1"], [1, "#146b70"]],
+        colorscale=overlap_colorscale(),
         colorbar=dict(tickformat=".0%"), xgap=1, ygap=1,
         hovertemplate=("A: %{customdata[0]}<br>B: %{customdata[1]}"
                        "<br>Shared bases: %{customdata[2]:,}"
@@ -37,8 +38,7 @@ def _matrix(report, metric):
                        "<br>Jaccard: %{customdata[5]:.2%}<extra></extra>")
     ))
     fig.update_layout(height=min(800,max(360,120+34*len(data["y"]))),
-        margin=dict(l=40,r=30,t=18,b=55), paper_bgcolor="#ffffff",
-        plot_bgcolor="#ffffff",font=dict(color="#263746"),
+        margin=dict(l=40,r=30,t=18,b=55), **plot_style(),
         xaxis=dict(title="Input B",type="category",automargin=True),
         yaxis=dict(title="Input A",type="category",autorange="reversed",automargin=True))
     return fig

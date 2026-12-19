@@ -16,11 +16,15 @@ from genomeloom.reconciliation_workspace_data import (
     digest, group_query_snapshot, junction_label, junction_table,
 )
 
+from genomeloom.visual_style import MATCH_COLORS, REVERSE_OUTLINE, PLOT_BACKGROUND, plot_style
+
 _GROUP = "junction_workspace_group"
 _QUERY = "junction_workspace_query"
 _EVIDENCE = "junction_workspace_evidence"
 _PAGE_SIZE = 150
-_COLORS = dict(zip(CLASSES, ("#207c79", "#cd8b35", "#8865ae")))
+_COLORS = dict(zip(CLASSES, (MATCH_COLORS["exact"], MATCH_COLORS["near"],
+                            MATCH_COLORS["orientation_discordant"]), strict=True))
+_DASHES = dict(zip(CLASSES, ("solid", "dash", "dot"), strict=True))
 
 
 def clear_workspace():
@@ -68,7 +72,7 @@ def _link_figure(plan):
                 y.extend((ay,by,None))
         if x:
             fig.add_trace(go.Scatter(x=x,y=y,mode="lines",name=category,
-                line=dict(color=_COLORS[category],width=2),hoverinfo="skip"))
+                line=dict(color=_COLORS[category],width=2,dash=_DASHES[category]),hoverinfo="skip"))
     for side in ("A","B"):
         coords=[positions[side,r["lineage_id"]] for r in nodes[side]]
         if not coords:
@@ -77,12 +81,12 @@ def _link_figure(plan):
             mode="markers+text",showlegend=False,name="Input "+side,
             text=[f'{side} J{r["edge_id"]}' for r in nodes[side]],
             textposition="middle left" if side=="A" else "middle right",
-            marker=dict(size=11,color="#344b60",line=dict(color="white",width=1)),
+            marker=dict(size=11,color=REVERSE_OUTLINE,line=dict(color=PLOT_BACKGROUND,width=1)),
             customdata=[[escape(junction_label(r)),r["n_occurrences"],r["n_candidates"]]
                         for r in nodes[side]],
             hovertemplate="%{text}<br>%{customdata[0]}<br>Occurrences: %{customdata[1]}"
                           "<br>Candidate partners: %{customdata[2]}<extra></extra>"))
-    fig.update_layout(height=min(780,max(320,34*max(map(len,nodes.values()))+110)),
+    fig.update_layout(**plot_style(), height=min(780,max(320,34*max(map(len,nodes.values()))+110)),
                       margin=dict(l=50,r=50,t=15,b=30),legend=dict(orientation="h"),
                       xaxis=dict(visible=False,range=[-.23,1.23],fixedrange=True),
                       yaxis=dict(visible=False,range=[-.08,1.08],fixedrange=True))

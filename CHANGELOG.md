@@ -2,7 +2,15 @@
 
 ## Unreleased
 
+- Add opt-in manuscript/presentation figure profiles and a checksummed publication figure package for the report-backed reconstruction viewer, with standalone HTML, full data JSON, editable Plotly JSON and an evidence-aware draft caption. Preserve trace geometry, selected path and report snapshots; export SVG via the plot camera. No analytical-engine or Genome Viewer changes.
+
 - Extend the report-backed integrated visualisation into a coordinated reconstruction viewer with exact linear and circular tracks, audited graph-sequence copy-number replay (numeric axis or color ring), occurrence-specific highlight and focus, incident junction/annotation inspection and full data/HTML/SVG export. Retain repeated traversals, missing/negative CN statuses and all report evidence without recomputation. Native caller workspaces and the Genome viewer remain unchanged.
+
+- Add a separate experimental ecDNA analysis workspace with local indexed ONT BAM/reference and pinned Decoil 2.0.2 preflight, detached worker, storage guards, cooperative stop, run provenance, native filtered-result import and circular/linear candidate inspection. No automatic installation, downloads or independent classification; local execution is explicit opt-in and not intended for shared servers; the original Genome viewer and advanced Amplicon Explorer remain separate. Worker regression uses invented fixtures, not a validated real-specimen caller run.
+
+- Add an experimental independent GenomeLoom graph reconstruction prototype: bounded oriented closed-walk enumeration with nonperiodic repeats, canonical rotation/reverse-complement normalization, explicit search truncation, optional exact graph-chain compatibility and declared dosage ceilings. Add a separate graph-input UI and synthetic Cartesian-oracle validation; no raw BAM graph inference, fitted abundance or biological ecDNA calls.
+
+- Unify plot styling across ecDNA analysis and Amplicon Explorer using the original Genome viewer color family. Stable chromosome colors, shared feature/evidence palettes, navy copy-number tracks and blue overlap heatmaps preserve exact geometry, data and status semantics; original Genome viewer colors are unchanged.
 
 - Organize all 13 Amplicon Explorer views into four remembered sidebar sections; retain shared AA project/path state across independent caller workspaces and keep native display choices and loaded snapshots separate. Project actions queue navigation before widget construction. Enlarge circular diagrams, use exact angular widths and compact occurrence/orientation labels, and enable browser SVG export for reported-path topology plots. No scientific calculation or general Genome viewer changes.
 

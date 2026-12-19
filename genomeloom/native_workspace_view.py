@@ -16,9 +16,11 @@ from genomeloom.native_workspace_data import (
 )
 from genomeloom.reconciliation_workspace_data import candidate_table, candidate_tsv, digest
 
+from genomeloom.visual_style import REVERSE_OUTLINE, PLOT_BACKGROUND
 from genomeloom.topology_style import (
     chromosome_palette, occurrence_label, circular_layout as circle_style, linear_layout,
     topology_plot_config, CIRCLE_LABEL_MIN_DEGREES, LINE_LABEL_MIN_FRACTION,
+    CIRCLE_RING_BASE, CIRCLE_RING_THICKNESS, CIRCLE_RING_OUTLINE_WIDTH,
 )
 _COMPARE="native_workspace_comparison"
 _MAX_PLOT_FRAGMENTS=2000
@@ -63,13 +65,13 @@ def make_native_figure(inventory, record_id, *, circular_layout=None, palette=No
             hover.append(text)
         common=dict(name=escape(chrom),legendgroup=escape(chrom),showlegend=chrom not in shown,
                     marker=dict(color=palette[chrom],
-                                line=dict(color="#344b60" if strand=="-" else "#ffffff",width=1.5)),
+                                line=dict(color=REVERSE_OUTLINE if strand=="-" else PLOT_BACKGROUND,width=CIRCLE_RING_OUTLINE_WIDTH if circular else 1.5)),
                     hovertext=hover,hovertemplate="%{hovertext}<extra></extra>")
         shown.add(chrom)
         if circular:
             angles=[360*(r["path_start0"]+r["length_bp"]/2)/total for r in items]
             widths=[360*r["length_bp"]/total for r in items]
-            fig.add_trace(go.Barpolar(r=[.36]*len(items),base=[.64]*len(items),theta=angles,width=widths,**common))
+            fig.add_trace(go.Barpolar(r=[CIRCLE_RING_THICKNESS]*len(items),base=[CIRCLE_RING_BASE]*len(items),theta=angles,width=widths,**common))
             for i,width in enumerate(widths):
                 if width>=CIRCLE_LABEL_MIN_DEGREES:
                     label_angles.append(angles[i])

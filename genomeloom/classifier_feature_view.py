@@ -9,6 +9,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from genomeloom.visual_style import TRACK_COLORS, plot_style
 from genomeloom.annotation_view import make_annotation_figure
 from genomeloom.classifier_features import SCOPE, load_feature_run, project_classifier_feature
 from genomeloom.graph_read_evidence import graph_text_sha256
@@ -24,14 +25,14 @@ def make_reference_figure(intervals, feature, chrom):
         fig.add_trace(go.Bar(x=[r["length_bp"] for r in rows],
                              base=[r["start0"] for r in rows],
                              y=[feature]*len(rows), orientation="h",
-                             marker_color="#287f81", width=.42,
+                             marker_color=TRACK_COLORS["Classifier feature intervals"], width=.42,
                              customdata=[[r["start0"],r["end0"],r["source_line"]] for r in rows],
                              hovertemplate=(f"{chrom}<br>[%{{customdata[0]:,}}, %{{customdata[1]:,}})"
                                             "<br>BED line %{customdata[2]}<extra></extra>")))
         lo, hi = min(r["start0"] for r in rows), max(r["end0"] for r in rows)
         pad = max(1, (hi-lo)*.04)
         fig.update_xaxes(range=[max(0,lo-pad),hi+pad])
-    fig.update_layout(barmode="overlay", height=220,
+    fig.update_layout(**plot_style(), barmode="overlay", height=220,
                       xaxis_title=f"{chrom} reference position (bp; 0-based half-open)",
                       showlegend=False, margin=dict(l=20,r=25,t=20,b=60))
     return fig

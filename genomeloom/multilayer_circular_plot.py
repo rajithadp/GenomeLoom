@@ -9,7 +9,12 @@ from genomeloom.multilayer_plot import (
     _INTERVAL_COLORS, _MAX_MARKS, _marker_category, _safe, _selected_fragment,
     cn_hover_data, CN_HOVER, pack_intervals,
 )
-from genomeloom.topology_style import chromosome_palette, occurrence_label, CIRCLE_LABEL_MIN_DEGREES
+from genomeloom.visual_style import (GRID, SELECTED_OUTLINE, REVERSE_OUTLINE,
+    PLOT_BACKGROUND, cn_colorscale, plot_style)
+from genomeloom.topology_style import (
+    chromosome_palette, occurrence_label, CIRCLE_LABEL_MIN_DEGREES,
+    CIRCLE_RING_THICKNESS, CIRCLE_RING_OUTLINE_WIDTH,
+)
 
 
 def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True, selected_fragment=None):
@@ -41,7 +46,9 @@ def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True,
         units+=max(n,1)+.3
     if units>20:
         raise ValueError("Too many overlapping circular tracks. Hide layers or use Linear tracks; no data have been truncated.")
-    step=.72/units
+    # Reserve a fixed narrow chromosome ring. With only a few selected layers,
+    # cap lane spacing so the tracks do not expand into a solid doughnut.
+    step=min(.08,.72/units)
     fig=go.Figure()
     def bars(rows,base,thickness,**kw):
         fig.add_trace(go.Barpolar(
@@ -50,16 +57,16 @@ def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True,
             r=[thickness]*len(rows),base=[base]*len(rows),**kw))
     def guide(radius):
         fig.add_trace(go.Scatterpolar(theta=list(range(0,361,5)),r=[radius]*73,
-            mode="lines",line=dict(color="#dce2e5",width=1),hoverinfo="skip",showlegend=False))
+            mode="lines",line=dict(color=GRID,width=1),hoverinfo="skip",showlegend=False))
     outer=1.08
-    fragment_base=outer-1.25*step
+    fragment_base=outer-CIRCLE_RING_THICKNESS
     palette=chromosome_palette(r["chrom"] for r in data["fragments"])
     for chrom,color in palette.items():
         rows=[r for r in data["fragments"] if r["chrom"]==chrom]
-        bars(rows,fragment_base,1.25*step,name=_safe(chrom),marker=dict(color=color,
-            line=dict(color=["#172f43" if chosen and r["order"]==chosen["order"] else
-                             "#344b60" if r["orientation"]=="-" else "#ffffff" for r in rows],
-                      width=[3 if chosen and r["order"]==chosen["order"] else .9 for r in rows])),
+        bars(rows,fragment_base,CIRCLE_RING_THICKNESS,name=_safe(chrom),marker=dict(color=color,
+            line=dict(color=[SELECTED_OUTLINE if chosen and r["order"]==chosen["order"] else
+                             REVERSE_OUTLINE if r["orientation"]=="-" else PLOT_BACKGROUND for r in rows],
+                      width=[3 if chosen and r["order"]==chosen["order"] else CIRCLE_RING_OUTLINE_WIDTH for r in rows])),
             customdata=[[r["order"],_safe(r["segment_id"]),_safe(r["chrom"]),r["source_start"],
                          r["source_end"],r["orientation"],r["path_start0"],r["path_end0"]] for r in rows],
             hovertemplate=("Occurrence %{customdata[0]} · S%{customdata[1]}%{customdata[5]}<br>"
@@ -71,7 +78,7 @@ def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True,
             fig.add_trace(go.Scatterpolar(theta=[angle((r["path_start0"]+r["path_end0"])/2) for r in rows],
                 r=[outer+.07]*len(rows),mode="text",text=[occurrence_label(r["order"],r["orientation"]) for r in rows],
                 textfont=dict(size=11),hoverinfo="skip",showlegend=False))
-    edge=outer-1.6*step
+    edge=fragment_base-.035
     for layer,(n,rows) in packed.items():
         radii=[edge-(i+.5)*step for i in range(n)]
         for radius in radii:
@@ -79,7 +86,7 @@ def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True,
         if layer==CN_LAYER and cn:
             vals=[r["graph_CN"] for r in cn]
             lo,hi=min(vals),max(vals)
-            marker=dict(color=vals,colorscale="Viridis",cmin=lo if lo!=hi else lo-.5,
+            marker=dict(color=vals,colorscale=cn_colorscale(),cmin=lo if lo!=hi else lo-.5,
                 cmax=hi if lo!=hi else hi+.5,showscale=True,
                 colorbar=dict(title="Graph CN",len=.55,thickness=13,x=1.01,
                               **({"tickvals":[lo]} if lo==hi else {})))
@@ -125,9 +132,9 @@ def make_circular_multilayer_figure(data, visible_layers=LAYERS, *, labels=True,
         edge-=(n+.3)*step
     fig.update_layout(title=dict(text=f'Path {data["path_id"]} — reported cyclic path',x=.01),
         height=730,polar=dict(barmode="overlay",radialaxis=dict(visible=False,range=[0,1.22]),
-            angularaxis=dict(visible=False,direction="clockwise",rotation=90),bgcolor="#ffffff"),
+            angularaxis=dict(visible=False,direction="clockwise",rotation=90),bgcolor=PLOT_BACKGROUND),
         annotations=[dict(text=f"{total:,} bp<br>reported cycle",x=.5,y=.5,xref="paper",yref="paper",
             showarrow=False,font=dict(size=14))],
         legend=dict(orientation="h",xref="container",x=.02,xanchor="left",yref="container",y=.01,yanchor="bottom"),
-        margin=dict(l=25,r=105,t=65,b=130),paper_bgcolor="#ffffff",font=dict(color="#263746",size=12))
+        margin=dict(l=25,r=105,t=65,b=130),**plot_style())
     return fig

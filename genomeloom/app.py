@@ -28,18 +28,20 @@ except ImportError:                      # started straight from a source checko
 st.set_page_config(page_title="GenomeLoom", page_icon="🧬", layout="wide")
 
 # Imported amplicons do not require a CN/SV viewer dataset or its display filters.
-view_mode = st.sidebar.radio("Workspace", ["Genome viewer", "Amplicon Explorer"],
+view_mode = st.sidebar.radio("Workspace", ["Genome viewer", "ecDNA analysis", "Amplicon Explorer"],
                              key="workspace_mode")
+if view_mode == "ecDNA analysis":
+    from genomeloom.analysis_view import show_analysis
+
+    show_analysis()
+    st.stop()
 if view_mode == "Amplicon Explorer":
     from genomeloom.amplicon_view import show_amplicon_explorer
 
     show_amplicon_explorer()
     st.stop()
 
-SV_COLORS = {"DEL": "#d62728", "DUP": "#1f77b4", "INV": "#ff7f0e",
-             "BND": "#9467bd", "INS": "#2ca02c", "UNK": "#7f7f7f"}
-HP_COLORS = {"Aggregate": "#444444", "Unphased": "#8c8c8c", "HP1": "#e377c2", "HP2": "#17becf",
-             "Tumour": "#e6550d", "Normal": "#3182bd"}
+from genomeloom.visual_style import SV_COLORS, HP_COLORS, CN_SEGMENT, CN_BASELINE
 CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "genomeloom")
 
 # Output names of wf-human-variation (germline) and wf-somatic-variation (tumour/normal),
@@ -471,7 +473,7 @@ if not cov_pts.empty:
 
 # 1b. CN segments (horizontal bars at integer CN)
 if not cn_segs.empty:
-    for called, color, width, name in [(False, "#9aa5b1", 3, "Baseline"), (True, "#0b3d91", 6, "CN segment")]:
+    for called, color, width, name in [(False, CN_BASELINE, 3, "Baseline"), (True, CN_SEGMENT, 6, "CN segment")]:
         s = cn_segs[cn_segs["called"] == called]
         if s.empty:
             continue

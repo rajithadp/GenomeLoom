@@ -15,8 +15,7 @@ from genomeloom.breakpoint_graph import (
     DEMO_GRAPH, EDGE_TYPES, GraphEdge, edge_rows, parse_graph,
 )
 
-_COLORS = {"sequence": "#287D78", "concordant": "#89929C",
-           "discordant": "#B65D7C", "source": "#7868AD"}
+from genomeloom.visual_style import GRAPH_COLORS as _COLORS, REVERSE_OUTLINE, plot_style
 _LIMIT = 20 * 1024 * 1024
 _PLOT_LIMIT = 150
 
@@ -75,8 +74,8 @@ def make_graph_figure(edges: tuple[GraphEdge, ...]) -> go.Figure:
         x=[p[0] for p in positions.values()], y=[p[1] for p in positions.values()],
         text=[escape(v.token) + (" (unknown / external)" if v.external else "")
               for v in positions], mode="markers", name="Vertex",
-        marker=dict(color="#425462", size=6), hovertemplate="%{text}<extra></extra>"))
-    fig.update_layout(
+        marker=dict(color=REVERSE_OUTLINE, size=6), hovertemplate="%{text}<extra></extra>"))
+    fig.update_layout(**plot_style(),
         height=min(820, max(340, 125 + 96 * len(lanes))),
         margin=dict(l=80, r=20, t=10, b=35),
         xaxis=dict(range=[-0.03, 1.03], visible=False),

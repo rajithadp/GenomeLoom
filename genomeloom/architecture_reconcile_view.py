@@ -8,6 +8,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
+from genomeloom.visual_style import overlap_colorscale, exact_colorscale, plot_style
 from genomeloom.architecture_compare import build_comparison
 from genomeloom.architecture_reconcile import build_reconciliation, RECONCILIATION_SCOPE
 from genomeloom.architecture_view import DEMO_A, DEMO_B, _external, _detail
@@ -37,11 +38,11 @@ def matrix_figure(report,metric):
     z=[[pairs[i,j][field] for j in b] for i in a]
     if field=="exact_normalized_traversal":
         z=[[int(v) for v in row] for row in z]
-        colors=[[0,"#eef1f3"],[.4999,"#eef1f3"],[.5,"#277b72"],[1,"#277b72"]]
+        colors=exact_colorscale()
         colorbar=dict(tickvals=[0,1],ticktext=["Different","Exact"])
         hov="Exact match: %{z}<br>"
     else:
-        colors=[[0,"#f1f3f5"],[.5,"#8cb9c1"],[1,"#145b69"]]
+        colors=overlap_colorscale()
         colorbar=dict(tickvals=[0,.25,.5,.75,1],tickformat=".0%")
         hov="Overlap: %{z:.1%}<br>"
     fig=go.Figure(go.Heatmap(z=z,x=[f"B {j}" for j in b],y=[f"A {i}" for i in a],
@@ -52,7 +53,7 @@ def matrix_figure(report,metric):
     fig.update_layout(height=min(760,max(360,120+30*len(a))),margin=dict(l=30,r=30,t=25,b=45),
                       xaxis=dict(title="Input B: path ID",type="category",side="bottom"),
                       yaxis=dict(title="Input A: path ID",type="category",autorange="reversed"),
-                      paper_bgcolor="#ffffff",plot_bgcolor="#ffffff",font=dict(color="#263746"))
+                      **plot_style())
     return fig
 
 

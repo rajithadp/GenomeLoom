@@ -93,7 +93,210 @@ The app opens in your browser. Folder names you type in the sidebar are relative
 
 ---
 
+## Guided ecDNA analysis (experimental)
+
+GenomeLoom has three separate workspaces:
+
+- **Genome viewer**: the original interactive CN/SV/methylation browser.
+- **ecDNA analysis**: a direct local aligned-read-to-candidate workflow.
+- **Amplicon Explorer**: inspect, annotate and compare external reconstructions
+  and their evidence without running a caller.
+
+For ecDNA analysis, use a coordinate-sorted Oxford Nanopore whole-genome BAM
+with its adjacent BAI, a matching uncompressed reference FASTA with its FAI,
+and an existing separate Conda environment containing **Decoil 2.0.2** and
+its upstream dependencies. Follow the [Decoil installation instructions](https://github.com/madagiurgiu25/decoil-pre)
+and check the installed CLI with `decoil-pipeline sv-reconstruct --help`.
+GenomeLoom checks the pinned package version and required CLI options before
+starting; it does not install dependencies or download references.
+The [upstream pipeline](https://github.com/madagiurgiu25/decoil-pre/blob/main/docs/decoil_pipeline_modes.md)
+performs structural-variant calling, coverage processing and reconstruction.
+
+Launch from your own local Linux/WSL terminal (not a shared or publicly
+accessible server):
+
+```bash
+conda activate genomeloom
+GENOMELOOM_ENABLE_ANALYSIS=1 genomeloom --server.address 127.0.0.1
+```
+
+Select **ecDNA analysis** in the sidebar and choose **New analysis (Decoil)**:
+
+1. Enter a sample ID, local BAM path, declared assembly, matching FASTA and
+   output folder. Optionally select the existing Conda environment name
+   (default `envdecoil`), thread count and uncompressed gene GTF.
+2. Confirm sample/platform/reference compatibility and select **Check inputs
+   and engine**. This checks indexed access, BAM header/reference contig names
+   and lengths, file stamps, the engine and detected disk space. It does not
+   prove specimen identity, sequencing platform or reference sequence identity.
+3. Select **Run ecDNA analysis** to launch the checked input snapshot in a
+   detached local worker, with the caller's default parameters and
+   `--skip` (omit generated sequence FASTAs). Inputs are staged as symbolic
+   links rather than copied. Do not edit the source files during processing.
+4. Refresh the run status and log, or request a cooperative stop. Reopen
+   the run folder from **Open previous run**. Each run retains its own
+   manifest, command arguments, worker/engine logs, temporary directory and
+   caller outputs.
+5. On successful exit and import of one readable native
+   `reconstruct.ecDNA.filtered.bed`, explore the reported candidate circles,
+   including their ordered fragments and native estimated proportions. View
+   them in a linear or circular layout, and export JSON and TSV. The sibling
+   summary, when supplied, is retained exactly. Output checksums are verified
+   on reopening. Original coordinate origin remains unresolved.
+
+**Example results** uses an explicitly invented native fixture, without
+executing the engine. A missing, ambiguous or malformed result is distinct
+from a valid header-only result with zero reported candidates. Neither is
+proof of ecDNA absence. GenomeLoom does not independently reconstruct or
+classify ecDNA, verify physical localisation, or certify analysis accuracy.
+The guided workflow is not yet a FASTQ alignment workflow.
+
+Disk preflight requires at least 15 GiB detected free space and the worker
+requests a stop if detected free space drops below 5 GiB. WSL checks include
+the mounted Windows C: drive when detected. These are minimum reserves,
+not an estimate of BAM-dependent intermediate storage or a guarantee against
+disk exhaustion. The app does not delete inputs or incomplete outputs. Large
+BAM uploads are deliberately avoided; use local paths. The actual engine
+installation and real-specimen end-to-end run must be validated separately
+from the invented subprocess and indexed-BAM regression fixtures.
+
+---
+
+## GenomeLoom independent reconstruction prototype
+
+In the **ecDNA analysis** workspace, select **GenomeLoom reconstruction**. This
+experimental engine accepts a **prepared oriented breakpoint graph** or constructs
+a bounded regional graph directly from an indexed ONT BAM. Neither route uses
+external cycles. The invented example runs without any external caller or
+downloads. Select **Generate circular candidates**, inspect exact
+ordered fragments in a circular or linear layout and export the complete
+candidate report.
+
+### Graph format and method
+
+Download the example JSON from the prototype UI. Schema version 1 requires
+`sample`, `assembly` (GRCh37, GRCh38 or Synthetic), explicit
+`coordinate_system: "0-based half-open"`, nonoverlapping `segments`
+(each with ID, chromosome, start0/end0), and physical `junctions` (ID,
+two segment ports `L` or `R`, and `kind: "reference"` or `"variant"`).
+Here L/R identify the lower/upper segment boundary, not the retained reference
+side convention in the existing BAM evidence scanner. Optional per-segment
+and per-junction `capacity` values are user-declared model dosage capacities,
+not automatically calibrated copy numbers. Optional `chains` contain ID,
+ordered signed segment IDs and exact connecting junction IDs.
+
+The engine independently enumerates bounded closed oriented traversals with
+at least one declared variant junction. It permits nonperiodic repeated
+fragments, canonicalizes rotation and whole-traversal reverse complement,
+and excludes exact repetitions of an entire primitive cycle. It preserves
+different orderings even when their segment/junction multiplicities are the
+same. Exact supplied chain compatibility allows closure wrap and reverse
+direction; compatible chain records are not independently validated reads.
+Optional capacities yield only a necessary per-candidate upper bound from
+known input terms (minimum capacity divided by occurrence count). There is
+no joint abundance fit, graph balancing, likelihood score or classification.
+The report includes the original graph, exact geometry, bounds, candidate
+inventory, chain assignments and source hashes. Candidate IDs are graph-local
+identifiers, not cross-graph equivalence or biological identities. A search stopped at an
+expansion or candidate cap is explicitly incomplete. Even complete searches
+are only complete within the declared length/repeat bounds.
+
+This is an original implementation of a deliberately small, inspectable
+prototype rather than a claim of a novel graph-theoretic algorithm. Prior
+related approaches include
+[AmpliconArchitect](https://doi.org/10.1038/s41467-018-08200-y),
+[CoRAL](https://pmc.ncbi.nlm.nih.gov/articles/PMC10888815.1/),
+[Decoil](https://genome.cshlp.org/content/34/9/1355), and
+[JaBbA](https://doi.org/10.1016/j.cell.2020.08.006).
+No comparison to their reconstruction accuracy has been established.
+Genome-wide evidence discovery, calibrated dosage, more complete long-read
+phasing, mixture fitting and independent real-sample benchmarking remain future
+work.
+
+### Regional BAM reconstruction (experimental)
+
+Run the app locally, with explicit opt-in (never enable on a shared server):
+
+```bash
+GENOMELOOM_ENABLE_ANALYSIS=1 genomeloom --server.address 127.0.0.1
+```
+
+Open **ecDNA analysis → GenomeLoom reconstruction → Build from indexed BAM**.
+Enter a local coordinate-sorted unpaired ONT genomic BAM with a neighboring
+`.bam.bai` or `.bai` index, sample identifier, assembly, and one
+`chromosome:start0-end0` region per line (0-based half-open). Confirm the
+sample/reference and click **Build graph and generate candidates**. No
+AmpliconArchitect, CoRAL or Decoil reconstruction is invoked. No large input
+is copied or uploaded; no temporary BAM or index is created.
+
+The independent graph builder uses bounded indexed fetches (up to 8
+disjoint non-touching regions, 5 Mb combined, 100,000 fetched records).
+It checks exact contig bounds; reference sequence identity and sample pairing
+remain user-declared. It counts distinct read-group/query-name keys supporting
+exact oriented variant joins from reciprocal SA geometry **and actual primary
+and supplementary records**, with consistent original query length, ordered
+nonoverlapping query spans and bounded gap. Incomplete chains, ambiguous
+alignments, unavailable MAPQ, unsupported CIGARs and low-quality or excluded
+records are not used to invent links. It partitions declared windows at
+supported exact variant boundaries. Reference edges require an actual
+contiguous matched-base block across a boundary with configurable anchors.
+Ordered constraints retain exact accepted split links and the intervening
+reference adjacency only when the actual middle alignment spans it. Distinct
+constraint records and their separate supporting read-key counts are reported.
+Matched alignment depth is clipped per fragment and is not calibrated copy
+number or a molecule count. No capacities are inferred. Graph and report
+exports retain the evidence settings, diagnostics, coordinate declarations,
+source file stamps and header hash (not a whole BAM checksum).
+
+The conservative exact rule can miss real joins, especially when SA spans differ
+from detailed-record geometry, breakpoints jitter, repeat alignments compete or
+partner records fall outside the specified regions. There is no breakpoint
+clustering, insertion sequence reconstruction, genome-wide seed detection,
+read realignment, quantitative confidence, fitted abundance or physical ecDNA
+classification. A graph may contain plausible alternatives or no candidates;
+neither establishes physical ecDNA presence or absence. The graph and circular
+candidate reports are exploratory research outputs.
+
+Validate on a tiny **invented** indexed BAM before attempting real regions:
+
+```bash
+python validate_bam_reconstruction.py --out ~/genomeloom_validation/bam_reconstruction_v1
+```
+
+This new directory includes an invented BAM, its index, the generated report
+and validation CSV. The validator compares the read-record model and actual
+indexed BAM output, hand-specified oriented junction support, exact reference
+tiles, chain constraints, depth and candidates against a separate exhaustive
+tiny-graph oracle. In environments missing pysam, `--records-only` checks
+only the in-memory detailed-record model; it does not validate BAM I/O.
+To reproduce the invented result in the UI, use sample `Invented`, assembly
+`Synthetic`, the generated `invented_evidence.bam`, regions
+`chr8:1000-1200` and `chr11:2000-2100` on separate lines, 4 maximum fragment
+occurrences and 2 maximum occurrences per segment. Expect 3 candidates
+within these bounds (100, 300 and 400 bp).
+
+### Validation without downloading sequencing data
+
+```bash
+python validate_genomeloom_reconstruction.py --out ~/genomeloom_validation/independent_reconstruction_v1
+```
+
+The output directory must be new. Validation includes a hand-defined graph with
+known candidate traversals, reverse-complement/inventory invariance and
+independent exhaustive enumeration on tiny invented graphs. It confirms
+algorithmic behavior only, not reconstruction accuracy on cancer samples or
+physical ecDNA. Candidate absence does not establish ecDNA absence.
+
+---
+
 ## Experimental Amplicon Explorer
+
+Plots in ecDNA analysis and Amplicon Explorer share the original Genome viewer
+color family: navy copy number, vivid chromosome colors, purple genes, orange
+regulatory intervals, green classifier intervals and distinct evidence-status
+colors and symbols. The same chromosome keeps its color across selections
+and linear/circular views; nonstandard contig colors are deterministic. Colors
+are presentation only, not biological labels or classification evidence.
 
 Select **Amplicon Explorer** in the sidebar workspace selector. The Genome
 viewer remains a separate workspace. Choose a sidebar **Section**, then the
@@ -480,6 +683,32 @@ limits (65 linear lanes, circular radial budget of 20 units); reduce visible
 layers or use linear tracks rather than silently truncating records.
 The graph-backed viewer uses an integrated AA-compatible paired report.
 Native AA, CoRAL and Decoil reconstructions remain separately accessible.
+
+#### Figure settings and publication export
+
+Expand **Figure settings** to choose Interactive, Manuscript or Presentation.
+Manuscript and Presentation profiles adjust typography, export dimensions and
+circular path landmarks; they do not change the trace geometry or evidence.
+A custom title is optional; invented data remain visibly identified. The
+plot camera downloads a scalable SVG using the indicated pixel dimensions,
+rather than a guaranteed journal-specific page layout or point size.
+
+**Download figure package (ZIP)** contains a self-contained HTML figure,
+draft plain-text caption, complete figure data JSON, editable Plotly figure
+JSON and a manifest with source-report SHA-256, exact figure settings/config
+and SHA-256 and byte count for each payload. The SVG is downloaded separately
+from the chart camera (also available in the standalone HTML). Free browser
+zoom is not persisted; use **Focus selected fragment** to record a reproducible
+viewport. Hidden layers and all fragments remain in the full JSON.
+The caption states which layers were visible, which evidence was unavailable
+and what the analysis cannot establish. Review the draft, sample identifiers
+and source metadata before publication. No individual read identifiers are
+introduced by these exports. No new reconstruction, annotation projection,
+copy-number calculation or BAM scan is triggered by figure settings.
+
+For a real-project regression, add `--publication` alongside `--multilayer`
+to `validate_project_loader.py` to check both supported layouts, exact
+figure geometry, complete data, package hashes and caption/source consistency.
 
 The view adds no reconstruction, classifier predictions, biological or
 clinical validation. The overlay is coordinate overlap, not physical ecDNA
