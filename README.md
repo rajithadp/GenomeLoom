@@ -209,9 +209,64 @@ related approaches include
 [Decoil](https://genome.cshlp.org/content/34/9/1355), and
 [JaBbA](https://doi.org/10.1016/j.cell.2020.08.006).
 No comparison to their reconstruction accuracy has been established.
-Genome-wide evidence discovery, calibrated dosage, more complete long-read
-phasing, mixture fitting and independent real-sample benchmarking remain future
-work.
+Whole-genome breakpoint evidence discovery, calibrated dosage, more complete
+long-read phasing, mixture fitting and independent real-sample benchmarking
+remain future work. The automatic autosomal depth-seed prototype below provides
+bounded region selection, not genome-wide structural reconstruction.
+
+### Automatic analysis from indexed ONT BAM (experimental)
+
+Start locally with `GENOMELOOM_ENABLE_ANALYSIS=1 genomeloom --server.address 127.0.0.1`
+(never enable local file access on a shared server). Open **ecDNA analysis →
+Automatic analysis (GenomeLoom)**, declare sample and assembly, provide the
+local coordinate-sorted BAM with its adjacent BAI, confirm source pairing, and
+select **Discover and reconstruct candidates**. No FASTQ alignment, external
+ecDNA caller, or manually entered region is required for this workflow.
+The local session scans by chromosome and should stay open until completion.
+The original manual BAM, prepared graph, external Decoil and Genome viewer
+workspaces are retained separately.
+
+The pilot uses `pysam`'s bundled `samtools bedcov` primitive on 100 kb windows
+across the 22 named autosomes, counting primary alignments at MAPQ ≥20 and
+excluding unmapped, secondary, supplementary, duplicate and QC-failed records,
+deletions and reference skips. This depth primitive does not specially exclude
+MAPQ 255; stricter graph read filters are unchanged. The threshold is the
+maximum of 3× observed depth and 5× the median complete-window depth; adjacent
+qualifying windows merge into seeds ≥200 kb. Zero baseline means fold is
+unavailable. The depth-ranked seeds receive 100 kb clipped flanks. Whole padded
+seeds are accepted greedily within 8 merged regions and 5 Mb total; touching
+or overlapping padded regions merge. All seed decisions and omitted seeds are
+retained. A seed can be partly covered by another selected region; a selection
+status is not a biological assignment. The existing bounded graph engine
+receives only selected regions, never an inferred architecture from an external
+caller. If graph construction fails, the completed discovery report remains
+available without a partial graph. The default thresholds are explicitly
+experimental, not optimized or calibrated. Sex chromosomes and noncanonical
+contigs, unselected regions, GC/mappability, tumor purity/ploidy, linear
+alternatives and physical localisation are not assessed by this prototype.
+A complete reference dictionary and a user attestation do not establish
+whole-genome coverage or sample identity. Missing seeds or circles do not
+establish ecDNA absence.
+
+The saved COLO320DM validation bundle replays the original 28,823 depth windows,
+seven ranked seeds, the 4.5 Mb selected plan, and both saved graph architectures
+without a BAM. No real data are bundled in the source repository. Use:
+
+```bash
+python validate_automatic_discovery.py \
+  --bundle /path/to/GenomeLoom_COLO320DM_automatic_validation.zip \
+  --out /path/to/new_validation_directory
+```
+
+With the original GRCh37 BAM and BAI, add `--bam /path/to/COLO320DM_hg19.bam
+--confirm-bam` to perform the independent live depth scan and bounded graph
+replay. A difference in coverage or architecture fails the exact comparison;
+inspect alignment and samtools versions rather than changing thresholds to
+force a match. Saved-data and live replay checks do not prove physical ecDNA
+or comparative reconstruction accuracy. The app allows complete discovery and
+candidate JSON downloads, with depth and evidence data retained separately
+from display settings. File stamps and header hashes track input snapshots,
+not full-file checksums or biological pairing.
 
 ### Regional BAM reconstruction (experimental)
 

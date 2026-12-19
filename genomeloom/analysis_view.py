@@ -181,11 +181,15 @@ def _new_analysis():
 
 def show_analysis():
     st.title("ecDNA analysis")
-    st.caption("Generate GenomeLoom candidates from selected indexed BAM regions or a prepared graph, or run the separate external Decoil workflow.")
+    st.caption("Automatically discover amplified regions and generate GenomeLoom candidates from indexed BAM, inspect manually selected regions or run the separate external Decoil workflow.")
     st.warning("Research use only. Candidate ecDNA predictions require experimental validation and do not establish physical ecDNA localisation.")
-    mode=st.radio("Workflow",["New analysis (Decoil)","GenomeLoom reconstruction","Open previous run","Example results"],
+    mode=st.radio("Workflow",["Automatic analysis (GenomeLoom)","GenomeLoom reconstruction","New analysis (Decoil)","Open previous run","Example results"],
                   horizontal=True,key="guided_workflow")
-    if mode=="GenomeLoom reconstruction":
+    if mode=="Automatic analysis (GenomeLoom)":
+        from genomeloom.automatic_discovery_view import show_automatic_analysis
+        from genomeloom.reconstruction_view import _results as render_generated_results
+        show_automatic_analysis(render_generated_results)
+    elif mode=="GenomeLoom reconstruction":
         from genomeloom.reconstruction_view import show_reconstruction
         show_reconstruction()
     elif mode=="Example results":
