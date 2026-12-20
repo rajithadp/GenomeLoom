@@ -144,5 +144,12 @@ def test_automatic_workflow_local_opt_in_and_snapshot(tmp_path,monkeypatch):
     assert len(at.get("plotly_chart"))==2
     assert at.session_state["automatic_discovery_result"]["report"]["graph_sha256"]==before
     assert not any(t.label.startswith("Regions (0-based") for t in at.text_area)
+    at.number_input(key="automatic_breakpoint_tolerance").set_value(5).run()
+    assert not any(m.label=="Discovered regions" for m in at.metric)
+    at.button(key="automatic_run").click().run()
+    assert not at.error and not at.exception
+    grouped=at.session_state["automatic_discovery_result"]["report"]["bam_evidence"]
+    assert grouped["breakpoint_clustering"]["tolerance_bp"]==5
+    assert next(m.value for m in at.metric if m.label=="Generated candidates")=="1"
     at.text_input(key="automatic_sample").set_value("Changed").run()
     assert not any(m.label=="Discovered regions" for m in at.metric)

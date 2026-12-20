@@ -12,6 +12,8 @@ import streamlit as st
 from genomeloom.analysis_job import enabled, _same_inputs
 from genomeloom.automatic_discovery import METHOD, SCOPE, discover_bam, reconstruct_discovered
 from genomeloom.visual_style import chromosome_color, plot_style
+from genomeloom.bam_reconstruction import EvidenceSettings
+from genomeloom.breakpoint_clustering import MAX_BREAKPOINT_TOLERANCE_BP
 
 _SNAPSHOT = "automatic_discovery_result"
 
@@ -61,9 +63,13 @@ def show_automatic_analysis(render_results):
                           key="automatic_confirm")
     with st.expander("Discovery and reconstruction bounds"):
         st.caption("100 kb autosomal windows · primary alignments MAPQ ≥20 · threshold = maximum of 3× depth and 5× autosomal median · minimum seed 200 kb · 100 kb flanks.")
-        st.caption("Whole padded seeds are selected by depth rank, up to 8 merged regions and 5 Mb combined. Omitted seeds remain visible. Exact junction support and bounded search use the existing regional engine defaults (at least 2 read keys for variant links; 12 fragment occurrences; at most 3 per segment; up to 300 candidates and 100,000 transition attempts).")
+        st.caption("Whole padded seeds are selected by depth rank, up to 8 merged regions and 5 Mb combined. Omitted seeds remain visible. Junction support and bounded search use the regional engine defaults (at least 2 read keys for variant links; 12 fragment occurrences; at most 3 per segment; up to 300 candidates and 100,000 transition attempts).")
         st.caption(METHOD+". No absolute copy-number calibration or mappability correction.")
-    token=hashlib.sha256(repr((path,sample,assembly,confirmed)).encode()).hexdigest()
+        tolerance=st.number_input("Breakpoint clustering tolerance (bp)",0,MAX_BREAKPOINT_TOLERANCE_BP,0,
+            key="automatic_breakpoint_tolerance",
+            help="0 preserves exact mode. A positive value groups same-orientation nearby observed pairs before counting distinct reads. Experimental; nearby events may be distinct.")
+    settings=EvidenceSettings(breakpoint_tolerance_bp=int(tolerance))
+    token=hashlib.sha256(repr((path,sample,assembly,confirmed,settings)).encode()).hexdigest()
     old=st.session_state.get(_SNAPSHOT)
     if old and old["token"]!=token:
         st.session_state.pop(_SNAPSHOT,None)
@@ -81,7 +87,7 @@ def show_automatic_analysis(render_results):
             st.session_state[_SNAPSHOT]=snapshot
             try:
                 with st.spinner("Constructing the bounded regional graph and exploring circular walks…"):
-                    snapshot["report"]=reconstruct_discovered(discovery)
+                    snapshot["report"]=reconstruct_discovered(discovery,settings=settings)
             except (OSError,ValueError,TypeError,KeyError,RuntimeError,ImportError) as exc:
                 snapshot["error"]=str(exc)
             st.session_state[_SNAPSHOT]=snapshot
@@ -126,7 +132,12 @@ def show_automatic_analysis(render_results):
         a.metric("Fetched records",ev["diagnostics"].get("fetched_records",0))
         b.metric("Accepted variant links",ev["diagnostics"].get("accepted_variant_links",0))
         c.metric("Ordered constraints",len(ev["chain_evidence"]))
+        if "breakpoint_clustering" in ev:
+            st.caption(f"Experimental breakpoint clustering · {ev['breakpoint_clustering']['tolerance_bp']} bp endpoint span")
         with st.expander("Graph evidence"):
+            if "breakpoint_clustering" in ev:
+                from genomeloom.bam_reconstruction_view import show_cluster_summary
+                show_cluster_summary(ev)
             for label,key in (("Segment alignment depth","segment_depth"),("Accepted junctions","junction_evidence"),
                               ("Below-threshold variants","below_threshold_variant_links"),("Ordered constraints","chain_evidence")):
                 st.write(label)
