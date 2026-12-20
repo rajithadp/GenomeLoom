@@ -20,6 +20,7 @@ Use the relevant documentation in [docs/](../docs/) for inputs and example comma
 - [validate_automatic_discovery.py](validate_automatic_discovery.py)
 - [validate_bam_reconstruction.py](validate_bam_reconstruction.py)
 - [validate_breakpoint_clustering.py](validate_breakpoint_clustering.py)
+- [validate_chain_dosage.py](validate_chain_dosage.py)
 - [validate_classifier_features.py](validate_classifier_features.py)
 - [validate_decoil_import.py](validate_decoil_import.py)
 - [validate_genomeloom_reconstruction.py](validate_genomeloom_reconstruction.py)
