@@ -34,6 +34,7 @@ Use the relevant documentation in [docs/](../docs/) for inputs and example comma
 - [validate_junction_uncertainty.py](validate_junction_uncertainty.py)
 - [validate_native_reconstruction_workspace.py](validate_native_reconstruction_workspace.py)
 - [validate_project_loader.py](validate_project_loader.py)
+- [validate_read_linkage.py](validate_read_linkage.py) — [experimental deletion-aware read linkage](../docs/READ_LINKAGE.md)
 - [validate_reconciliation_workspace.py](validate_reconciliation_workspace.py)
 - [validate_relative_dosage.py](validate_relative_dosage.py)
 - [validate_topology_competition.py](validate_topology_competition.py)

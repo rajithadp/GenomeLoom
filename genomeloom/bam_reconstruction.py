@@ -152,7 +152,7 @@ def _matched_blocks(alignment):
     return tuple(runs),max_indel
 
 
-def observed_record(key,alignment,primary,sa_tag,settings,*,audit=None):
+def observed_record(key,alignment,primary,sa_tag,settings,*,audit=None,metadata_observer=None):
     """Convert actual record + SA summaries into bounded, immutable evidence.
 
     SA geometries are link identifiers only. No endpoint is constructed from
@@ -177,8 +177,11 @@ def observed_record(key,alignment,primary,sa_tag,settings,*,audit=None):
                     valid_sa=False
     if audit is not None:
         audit.note_structural(key,valid_sa,max_indel,settings.max_internal_indel)
-    return ObservedRecord(key,alignment,bool(primary),frozenset(links),blocks,
-                          valid_sa and max_indel<=settings.max_internal_indel)
+    record = ObservedRecord(key,alignment,bool(primary),frozenset(links),blocks,
+                            valid_sa and max_indel<=settings.max_internal_indel)
+    if metadata_observer is not None:
+        metadata_observer.note_alignment_metadata(record,valid_sa)
+    return record
 
 
 def _exit(a):
@@ -543,7 +546,8 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
     return report
 
 
-def read_bam_evidence_records(path,regions,*,confirmed=False,settings=EvidenceSettings(),audit=None):
+def read_bam_evidence_records(path,regions,*,confirmed=False,settings=EvidenceSettings(),audit=None,
+                              metadata_observer=None):
     """Read once for exact and clustered graph comparisons using identical filters."""
     if confirmed is not True:
         raise ValueError("Confirm the BAM is unpaired ONT genomic sequencing for the declared sample/reference.")
@@ -607,7 +611,8 @@ def read_bam_evidence_records(path,regions,*,confirmed=False,settings=EvidenceSe
                         audit.note_rejection(key,"excluded_mapq_or_length")
                     continue
                 sa=r.get_tag("SA") if r.has_tag("SA") else ""
-                record=observed_record(key,a,not r.is_supplementary,sa,settings,audit=audit)
+                record=observed_record(key,a,not r.is_supplementary,sa,settings,audit=audit,
+                                       metadata_observer=metadata_observer)
                 sa_total+=len(record.sa_geometries)
                 if sa_total>MAX_SA_GEOMETRIES:
                     raise ValueError("SA geometry budget exceeded; reduce regions. No partial graph.")
