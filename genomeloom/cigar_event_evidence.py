@@ -132,8 +132,12 @@ def _split_inventory(evidence):
 
 def audit_cigar_events(records,regions,*,sample,assembly,
                        settings=EvidenceSettings(),min_event_bp=None,
-                       blocked_keys=(),split_evidence=None):
-    """Inventory anchored events separately from the existing split graph."""
+                       blocked_keys=(),split_evidence=None,observer=None):
+    """Inventory anchored events separately from the existing split graph.
+
+    An optional observer sees only the retained detailed records and local
+    events. The default report and filters are unchanged.
+    """
     settings.validate()
     regions=validate_regions(regions)
     if settings.breakpoint_tolerance_bp!=0:
@@ -187,6 +191,8 @@ def audit_cigar_events(records,regions,*,sample,assembly,
             diag["blocked_unique_records"]+=1
             continue
         diag["inspected_unique_records"]+=1
+        if observer is not None:
+            observer.note_record(r)
         deletions=[]
         for event in internal_events(r.alignment):
             if event.length_bp<min_event_bp:
@@ -216,6 +222,8 @@ def audit_cigar_events(records,regions,*,sample,assembly,
             if not r.structural_eligible:
                 group.strict_ineligible.add(r.read_key)
             event_keys_by_kind[event.kind].add(r.read_key)
+            if observer is not None:
+                observer.note_event(event,r)
             if event.kind=="deletion":
                 deletions.append(event)
         if len(deletions)>=2:
