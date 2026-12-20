@@ -23,6 +23,7 @@ Use the relevant documentation in [docs/](../docs/) for inputs and example comma
 - [validate_chain_dosage.py](validate_chain_dosage.py)
 - [validate_classifier_features.py](validate_classifier_features.py)
 - [validate_decoil_import.py](validate_decoil_import.py)
+- [validate_evidence_recovery.py](validate_evidence_recovery.py) — [ordered evidence recovery audit](../docs/EVIDENCE_RECOVERY.md)
 - [validate_genomeloom_reconstruction.py](validate_genomeloom_reconstruction.py)
 - [validate_integrated_classifier_features.py](validate_integrated_classifier_features.py)
 - [validate_joint_dosage.py](validate_joint_dosage.py)

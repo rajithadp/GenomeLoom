@@ -152,7 +152,7 @@ def _matched_blocks(alignment):
     return tuple(runs),max_indel
 
 
-def observed_record(key,alignment,primary,sa_tag,settings):
+def observed_record(key,alignment,primary,sa_tag,settings,*,audit=None):
     """Convert actual record + SA summaries into bounded, immutable evidence.
 
     SA geometries are link identifiers only. No endpoint is constructed from
@@ -175,6 +175,8 @@ def observed_record(key,alignment,primary,sa_tag,settings):
                     links.add(parse_sa_entry(entry).geometry)
                 except (ValueError,TypeError):
                     valid_sa=False
+    if audit is not None:
+        audit.note_structural(key,valid_sa,max_indel,settings.max_internal_indel)
     return ObservedRecord(key,alignment,bool(primary),frozenset(links),blocks,
                           valid_sa and max_indel<=settings.max_internal_indel)
 
@@ -251,7 +253,7 @@ def _chain_signature(states,edges):
 
 
 def build_graph_from_records(records,regions,*,sample,assembly,settings=EvidenceSettings(),
-                             blocked_keys=(),source=None,fetch_diagnostics=None):
+                             blocked_keys=(),source=None,fetch_diagnostics=None,audit=None):
     """Pure evidence assembly, shared with the indexed-BAM path and fixtures."""
     settings.validate()
     regions=validate_regions(regions)
@@ -296,6 +298,8 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
     for key,rows in sorted(groups.items()):
         ordered,why=_states_for_group(rows,settings,key in blocked)
         diag["read_keys_"+why]+=1
+        if audit is not None:
+            audit.note_group(key,rows,why,regions,settings)
         if ordered is None:
             continue
         links=[]
@@ -305,9 +309,13 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
             if _reference_connection(x,y):
                 diag["contiguous_reference_split_pairs"]+=1
                 links.append(None)
+                if audit is not None:
+                    audit.note_link(key,"contiguous_reference_split")
             elif not (_port_in_regions(x,regions) and _port_in_regions(y,regions)):
                 diag["split_pairs_outside_declared_regions"]+=1
                 links.append(None)
+                if audit is not None:
+                    audit.note_link(key,"outside_declared_regions")
             else:
                 pair=_pair(x,y)
                 if pair not in variant_support and len(variant_support)>=MAX_VARIANT_LINKS:
@@ -315,6 +323,8 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
                 variant_support[pair].add(key)
                 variant_gap[pair].append(b.qstart-a.qend)
                 links.append((x,y,pair))
+                if audit is not None:
+                    audit.note_link(key,"in_region_variant")
         linked[key]=(ordered,links)
     raw_support, raw_gap = variant_support, variant_gap
     diag["distinct_observed_variant_links"]=len(raw_support)
@@ -427,16 +437,27 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
     # For adjacent accepted variant links, tile their shared middle alignment
     # with whole fragments and require this actual record to span every
     # intervening (accepted) reference boundary. Otherwise split constraints.
-    def middle(record,first,last):
+    def middle(record,first,last,key):
         a=record.alignment
         rows=[s for s in by_chrom[a.chrom] if a.start0<=s["start0"] and s["end0"]<=a.end0]
         if not rows or rows[0]["start0"]!=a.start0 or rows[-1]["end0"]!=a.end0:
+            if audit is not None:
+                audit.note_bridge(key,"middle_alignment_does_not_tile_whole_segments")
             return None
         edges=[]
         for x,y in zip(rows,rows[1:]):
             pair=(x["id"],y["id"])
-            if x["end0"]!=y["start0"] or pair not in ref_ids or not _block_spans(
-                    record.matched_blocks,x["end0"],settings.reference_anchor):
+            if x["end0"]!=y["start0"]:
+                if audit is not None:
+                    audit.note_bridge(key,"nonadjacent_middle_segments")
+                return None
+            if pair not in ref_ids:
+                if audit is not None:
+                    audit.note_bridge(key,"missing_accepted_reference_edge")
+                return None
+            if not _block_spans(record.matched_blocks,x["end0"],settings.reference_anchor):
+                if audit is not None:
+                    audit.note_bridge(key,"middle_record_lacks_reference_anchor")
                 return None
             edges.append(ref_ids[pair])
         states=[s["id"]+a.strand for s in rows]
@@ -444,17 +465,27 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
             states.reverse()
             edges.reverse()
         if states[0]!=first or states[-1]!=last:
+            if audit is not None:
+                audit.note_bridge(key,"middle_orientation_or_projected_endpoint_mismatch")
             return None
+        if audit is not None:
+            audit.note_bridge(key,"joined")
         return states,edges
 
     chain_keys=defaultdict(set)
+    audit_variant_ids=set(variant_ids.values()) if audit is not None else None
     def retain(key,states,edges):
         if not edges:
             return
         if len(edges)>64:
             raise ValueError("An ordered constraint exceeds 64 transitions; reduce declared regions.")
-        chain_keys[_chain_signature(states,edges)].add(key)
+        signature=_chain_signature(states,edges)
+        chain_keys[signature].add(key)
+        if audit is not None:
+            audit.note_run(key,signature,sum(j in audit_variant_ids for j in edges))
     for key,(ordered,links) in linked.items():
+        if audit is not None:
+            audit.note_projected_links(key,links,variant_ids)
         states=[]
         edges=[]
         for i,link in enumerate(links):
@@ -466,7 +497,7 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
             first,last=_token(ports[x],False),_token(ports[y],True)
             jid=variant_ids[pair]
             if states:
-                bridge=middle(ordered[i],states[-1],first)
+                bridge=middle(ordered[i],states[-1],first,key)
                 if bridge is not None:
                     ss,ee=bridge
                     states.extend(ss[1:]+[last])
@@ -512,7 +543,7 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
     return report
 
 
-def read_bam_evidence_records(path,regions,*,confirmed=False,settings=EvidenceSettings()):
+def read_bam_evidence_records(path,regions,*,confirmed=False,settings=EvidenceSettings(),audit=None):
     """Read once for exact and clustered graph comparisons using identical filters."""
     if confirmed is not True:
         raise ValueError("Confirm the BAM is unpaired ONT genomic sequencing for the declared sample/reference.")
@@ -550,9 +581,13 @@ def read_bam_evidence_records(path,regions,*,confirmed=False,settings=EvidenceSe
                     diag["excluded_unmapped_secondary_or_name"]+=1
                     continue
                 key=(str(r.get_tag("RG")) if r.has_tag("RG") else "",r.query_name)
+                if audit is not None:
+                    audit.note_fetch(key,r.reference_name,r.reference_start,r.is_reverse,r.cigarstring)
                 if r.is_paired or r.is_duplicate or r.is_qcfail:
                     blocked.add(key)
                     diag["excluded_flags"]+=1
+                    if audit is not None:
+                        audit.note_rejection(key,"excluded_flags")
                     continue
                 try:
                     a=alignment_from_cigar(r.reference_name,r.reference_start+1,
@@ -562,19 +597,25 @@ def read_bam_evidence_records(path,regions,*,confirmed=False,settings=EvidenceSe
                 except (ValueError,TypeError):
                     blocked.add(key)
                     diag["excluded_cigar_or_span"]+=1
+                    if audit is not None:
+                        audit.note_rejection(key,"excluded_cigar_or_span")
                     continue
                 if a.mapq==255 or a.mapq<settings.min_mapq or a.aligned_bases<settings.min_aligned_bases:
                     blocked.add(key)
                     diag["excluded_mapq_or_length"]+=1
+                    if audit is not None:
+                        audit.note_rejection(key,"excluded_mapq_or_length")
                     continue
                 sa=r.get_tag("SA") if r.has_tag("SA") else ""
-                record=observed_record(key,a,not r.is_supplementary,sa,settings)
+                record=observed_record(key,a,not r.is_supplementary,sa,settings,audit=audit)
                 sa_total+=len(record.sa_geometries)
                 if sa_total>MAX_SA_GEOMETRIES:
                     raise ValueError("SA geometry budget exceeded; reduce regions. No partial graph.")
                 records.append(record)
     if not _same_inputs(stamps):
         raise ValueError("BAM or index changed during extraction.")
+    if audit is not None:
+        audit.mark_fetch_complete()
     return records, regions, dict(blocked_keys=blocked,source=dict(input_stamps=stamps,
         bam_header_sha256=header_sha256,platform="User-declared Oxford Nanopore",
         reference_scope="Assembly user-declared; exact header contig bounds checked, reference sequence identity not verified.",
