@@ -72,7 +72,7 @@ outputs for biological or clinical classification.
 Use the saved dosage validation archives:
 
 ```bash
-python validate_joint_dosage.py --bundles \
+python -m validation.validate_joint_dosage --bundles \
   /path/to/COLO320DM_dosage_validation.zip \
   /path/to/GBM39HSR_dosage_validation.zip \
   --out /path/to/new_output_directory

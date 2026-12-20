@@ -10,7 +10,7 @@ from genomeloom.bam_reconstruction import (
     observed_record, _block_spans,
 )
 from genomeloom.junction_evidence import alignment_from_cigar
-from validate_bam_reconstruction import REGIONS, validate, fixture_records, create_fixture_bam
+from validation.validate_bam_reconstruction import REGIONS, validate, fixture_records, create_fixture_bam
 
 
 def build(rows,settings=EvidenceSettings(),**kwargs):

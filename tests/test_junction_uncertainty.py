@@ -11,7 +11,7 @@ import random
 import unittest
 
 from genomeloom.amplicon_matching import PROVENANCE
-from validate_junction_uncertainty import run
+from validation.validate_junction_uncertainty import run
 from genomeloom.junction_disagreement import build_junction_disagreement
 from genomeloom.unified_architecture import build_cycles_inventory
 from genomeloom.junction_uncertainty import (

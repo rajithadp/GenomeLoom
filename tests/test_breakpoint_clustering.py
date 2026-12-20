@@ -134,7 +134,7 @@ class ClusteringTests(unittest.TestCase):
                 self.assertEqual(result["bam_evidence"][k],grouped[k])
             self.assertIn("projected",result["scope"])
             baseline=reconstruct_bam_regions(bam,REGIONS,sample="Invented",assembly="Synthetic",confirmed=True)
-            from validate_breakpoint_clustering import compare
+            from validation.validate_breakpoint_clustering import compare
             comparison=compare(bam,baseline,Path(tmp)/"sensitivity",(2,5))
             self.assertEqual([r["tolerance_bp"] for r in comparison],[0,2,5])
             self.assertEqual([r["tiny_segments"] for r in comparison],[2,0,0])

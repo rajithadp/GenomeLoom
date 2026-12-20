@@ -38,7 +38,7 @@ and a compact TSV summary. The tested tolerance is a maximum span, not a
 radius about the strongest observed pair.
 
 ```bash
-python validate_breakpoint_clustering.py \
+python -m validation.validate_breakpoint_clustering \
     --bam /path/to/sample.bam \
     --baseline /path/to/reconstruction_report.json \
     --out /path/to/new_sensitivity_output \

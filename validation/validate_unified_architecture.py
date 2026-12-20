@@ -17,7 +17,7 @@ from genomeloom.unified_architecture import (
     build_cycles_inventory, build_decoil_inventory, read_source,
     INCLUSIVE_ORIGINS, HALF_OPEN_ORIGINS,
 )
-from validate_decoil_import import BED_NAME, SUMMARY_NAME, EXPECTED, EXPECTED_PATHS
+from validation.validate_decoil_import import BED_NAME, SUMMARY_NAME, EXPECTED, EXPECTED_PATHS
 
 
 def require(condition, label):

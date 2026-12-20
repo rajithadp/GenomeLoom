@@ -20,7 +20,7 @@ from genomeloom.junction_reconciliation_evidence import (
     DatasetDeclaration, build_junction_query_plan, inspect_junction_datasets,
 )
 from genomeloom.unified_architecture import build_cycles_inventory
-from validate_junction_uncertainty import _read_snapshot, _groups, require
+from validation.validate_junction_uncertainty import _read_snapshot, _groups, require
 
 
 def fixture_graph():

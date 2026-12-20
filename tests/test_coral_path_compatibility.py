@@ -3,7 +3,7 @@ import unittest
 
 from genomeloom.amplicons import parse_cycles
 from genomeloom.unified_architecture import build_cycles_inventory
-from validate_unified_architecture import validate_cycles
+from validation.validate_unified_architecture import validate_cycles
 
 DEFS = ("List of cycle segments\n"
         "Segment\t1\tchr1\t100\t149\n"

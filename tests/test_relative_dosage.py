@@ -12,7 +12,7 @@ from genomeloom.relative_dosage import (
     PRIMITIVE,_digest, _parse_segments, measure_primary_segment_counts,
     relative_dosage_from_counts,measure_relative_dosage,
 )
-from validate_relative_dosage import direct_primary_counts
+from validation.validate_relative_dosage import direct_primary_counts
 
 
 def _fixture(*,bases=200000,length=1000):
@@ -155,7 +155,7 @@ def test_live_source_stamp_changes_fail_closed(tmp_path):
 def test_saved_exact_bundle_validator_and_opt_in_view(tmp_path):
     import zipfile
     pytest.importorskip("streamlit")
-    from validate_relative_dosage import validate
+    from validation.validate_relative_dosage import validate
     from streamlit.testing.v1 import AppTest
     p=_bam(tmp_path/"invented.bam")
     r=reconstruct_bam_regions(p,[Region("chr8",0,2000)],sample="Invented",assembly="Synthetic",confirmed=True)

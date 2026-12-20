@@ -14,7 +14,7 @@ from genomeloom.native_workspace_data import (
     load_native_files, demo_inventory, path_rows, path_inventory_table, path_tsv,
     compare_native_paths,
 )
-from validate_unified_architecture import BED_NAME, SUMMARY_NAME, validate_decoil
+from validation.validate_unified_architecture import BED_NAME, SUMMARY_NAME, validate_decoil
 
 
 def require(condition,label):

@@ -63,7 +63,7 @@ segment using CIGAR clipping. It checks relative-depth and conditional ceiling
 arithmetic and JSON roundtrip. No old structural-depth values are substituted.
 
 ```bash
-python validate_relative_dosage.py \
+python -m validation.validate_relative_dosage \
     --bam /path/to/COLO320DM_hg19.bam \
     --bundle /path/to/COLO320DM_breakpoint_validation.zip \
     --confirm-bam \

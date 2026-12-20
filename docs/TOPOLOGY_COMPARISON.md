@@ -56,7 +56,7 @@ The independent report always marks physical localisation as **Not assessed**.
 Run the following using the two saved breakpoint sensitivity archives:
 
 ```bash
-python validate_topology_competition.py \
+python -m validation.validate_topology_competition \
     --bundles /path/to/COLO320DM_breakpoint_validation.zip \
               /path/to/GBM39HSR_breakpoint_validation.zip \
     --out /path/to/new_topology_comparison_directory

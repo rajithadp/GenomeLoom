@@ -16,7 +16,7 @@ from genomeloom.bam_reconstruction import (
 )
 from genomeloom.junction_evidence import alignment_from_cigar
 from genomeloom.reconstruction_engine import SearchLimits, reconstruct
-from validate_genomeloom_reconstruction import oracle, signatures
+from validation.validate_genomeloom_reconstruction import oracle, signatures
 
 REGIONS=(Region("chr8",1000,1200),Region("chr11",2000,2100))
 LIMITS=SearchLimits(4,2)
