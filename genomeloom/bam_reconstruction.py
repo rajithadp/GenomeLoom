@@ -1,7 +1,8 @@
 """Experimental, bounded evidence-graph construction from actual BAM records.
 
 No external caller cycles, SA-only junctions, automatic amplification
-detection, breakpoint clustering, sequence realignment or CN inference.
+detection, sequence realignment or CN inference. Optional breakpoint grouping
+retains exact observed pairs and distinct-read support.
 Only declared windows are fetched; unsupported/missing evidence is explicit.
 """
 from __future__ import annotations
@@ -18,6 +19,9 @@ from genomeloom.reconstruction_engine import (
     validate_graph, reconstruct, SearchLimits, MAX_SEGMENTS, MAX_JUNCTIONS,
 )
 from genomeloom.analysis_job import _stamp, _same_inputs
+from genomeloom.breakpoint_clustering import (
+    CLUSTER_METHOD, MAX_BREAKPOINT_TOLERANCE_BP, cluster_variant_links, project_link,
+)
 
 METHOD = "GenomeLoom regional exact split-alignment evidence graph v0.1"
 SCOPE = (
@@ -29,6 +33,16 @@ SCOPE = (
     "matched alignment-record bases, not absolute copy number. Ordered chain records "
     "are distinct exact graph-walk constraints, with read-key support reported separately. "
     "No genome-wide discovery, calibrated dosage, independent realignment or physical ecDNA call."
+)
+CLUSTER_SCOPE = SCOPE.replace(
+    "Breakends are exact observed boundaries, not clustered breakpoint estimates. ",
+    "Optional breakpoint groups use observed representatives, orientation and "
+    "bounded coordinate spans; nearby distinct biological events may be merged. "
+    "Per-cluster support is the union of original read keys before thresholding. "
+).replace(
+    "are distinct exact graph-walk constraints",
+    "are distinct projected graph-walk constraints (intervening reference bridges "
+    "still require exact actual-record tiling)"
 )
 MAX_REGIONS=8
 MAX_REGION_BP=5_000_000
@@ -58,6 +72,7 @@ class EvidenceSettings:
     max_query_gap: int=100
     max_internal_indel: int=50
     max_fetched_records: int=MAX_FETCH
+    breakpoint_tolerance_bp: int=0
 
     def validate(self):
         for name,lo,hi in (
@@ -65,6 +80,7 @@ class EvidenceSettings:
             ("min_variant_read_keys",1,100),("min_reference_read_keys",1,100),
             ("reference_anchor",1,1000),("max_query_gap",0,1000),
             ("max_internal_indel",0,1000),("max_fetched_records",1,MAX_FETCH),
+            ("breakpoint_tolerance_bp",0,MAX_BREAKPOINT_TOLERANCE_BP),
         ):
             n=getattr(self,name)
             if type(n) is not int or not lo<=n<=hi:
@@ -300,8 +316,34 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
                 variant_gap[pair].append(b.qstart-a.qend)
                 links.append((x,y,pair))
         linked[key]=(ordered,links)
+    raw_support, raw_gap = variant_support, variant_gap
+    diag["distinct_observed_variant_links"]=len(raw_support)
+    cluster_rows = None
+    if settings.breakpoint_tolerance_bp:
+        mapping, clusters = cluster_variant_links(raw_support, regions, settings.breakpoint_tolerance_bp)
+        variant_support = {c["representative"]: c["keys"] for c in clusters}
+        variant_gap = {c["representative"]: [g for p in c["members"] for g in raw_gap[p]]
+                       for c in clusters}
+        diag["distinct_clustered_variant_links"] = len(clusters)
+        cluster_rows = []
+        for c in clusters:
+            p = c["representative"]
+            members = [dict(boundary_a=list(m[0]), boundary_b=list(m[1]),
+                            n_distinct_read_keys=len(raw_support[m]),
+                            min_query_gap_bp=min(raw_gap[m]), max_query_gap_bp=max(raw_gap[m]))
+                       for m in sorted(c["members"])]
+            cluster_rows.append(dict(boundary_a=list(p[0]), boundary_b=list(p[1]),
+                n_distinct_read_keys=len(c["keys"]), n_exact_pairs=len(members),
+                n_read_pair_observations=sum(m["n_distinct_read_keys"] for m in members),
+                endpoint_spans_bp=[c["bounds"][1]-c["bounds"][0], c["bounds"][3]-c["bounds"][2]],
+                members=members))
+        # Keep the direction of each original read transition during projection.
+        # Only exact actual middle-record tiling can join projected transitions.
+        linked = {key: (ordered, [
+            None if link is None else (*project_link(link[0], link[1], link[2], mapping[link[2]]),
+                                       mapping[link[2]])
+            for link in links]) for key, (ordered, links) in linked.items()}
     accepted={p:keys for p,keys in variant_support.items() if len(keys)>=settings.min_variant_read_keys}
-    diag["distinct_observed_variant_links"]=len(variant_support)
     diag["accepted_variant_links"]=len(accepted)
     cuts=defaultdict(set)
     for pair in accepted:
@@ -443,16 +485,35 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
     graph=dict(schema_version=1,sample=sample,assembly=assembly,coordinate_system="0-based half-open",
                segments=segments,junctions=junctions,chains=chains)
     validate_graph(graph)
-    return dict(schema_version=1,method=METHOD,scope=SCOPE,source=source,
-                settings=asdict(settings),regions=[asdict(r) for r in regions],
+    recorded_settings=asdict(settings)
+    if not settings.breakpoint_tolerance_bp:
+        # Preserve the exact-mode report schema for baseline replay.
+        recorded_settings.pop("breakpoint_tolerance_bp")
+    report = dict(schema_version=1,method=METHOD if cluster_rows is None else
+                  "GenomeLoom regional clustered split-alignment evidence graph v0.2",
+                scope=SCOPE if cluster_rows is None else CLUSTER_SCOPE,source=source,
+                settings=recorded_settings,regions=[asdict(r) for r in regions],
                 diagnostics=dict(sorted(diag.items())),graph=graph,
                 segment_depth=depth,junction_evidence=edge_evidence,chain_evidence=chain_rows,
                 below_threshold_variant_links=[dict(boundary_a=list(p[0]),boundary_b=list(p[1]),
                     n_distinct_read_keys=len(keys)) for p,keys in sorted(variant_support.items()) if p not in accepted])
+    if cluster_rows is not None:
+        for row in cluster_rows:
+            p = (tuple(row["boundary_a"]), tuple(row["boundary_b"]))
+            row["junction_id"] = variant_ids.get(p)
+            row["accepted"] = p in accepted
+        report["breakpoint_clustering"] = dict(method=CLUSTER_METHOD,
+            tolerance_bp=settings.breakpoint_tolerance_bp,
+            representative_policy="Highest exact distinct-read support; coordinate tie-break.",
+            support_policy="Union of actual read keys across member pairs; originals retained.",
+            endpoint_span_order="Chromosome, boundary side, coordinate order.",
+            scope="Geometric grouping only, potentially distinct events; no realignment or physical ecDNA classification.",
+            clusters=cluster_rows)
+    return report
 
 
-def build_graph_from_bam(path,regions,*,sample,assembly,confirmed=False,settings=EvidenceSettings()):
-    """Read an indexed local BAM, with an explicit fetch cap and no disk writes."""
+def read_bam_evidence_records(path,regions,*,confirmed=False,settings=EvidenceSettings()):
+    """Read once for exact and clustered graph comparisons using identical filters."""
     if confirmed is not True:
         raise ValueError("Confirm the BAM is unpaired ONT genomic sequencing for the declared sample/reference.")
     settings.validate()
@@ -514,20 +575,31 @@ def build_graph_from_bam(path,regions,*,sample,assembly,confirmed=False,settings
                 records.append(record)
     if not _same_inputs(stamps):
         raise ValueError("BAM or index changed during extraction.")
-    return build_graph_from_records(records,regions,sample=sample,assembly=assembly,
-        settings=settings,blocked_keys=blocked,source=dict(input_stamps=stamps,
+    return records, regions, dict(blocked_keys=blocked,source=dict(input_stamps=stamps,
         bam_header_sha256=header_sha256,platform="User-declared Oxford Nanopore",
         reference_scope="Assembly user-declared; exact header contig bounds checked, reference sequence identity not verified.",
         identity_scope="File stamps and BAM header hash, not full BAM checksum."),fetch_diagnostics=diag)
 
+
+def build_graph_from_bam(path,regions,*,sample,assembly,confirmed=False,settings=EvidenceSettings()):
+    """Read an indexed local BAM, with an explicit fetch cap and no disk writes."""
+    records, regions, provenance = read_bam_evidence_records(
+        path,regions,confirmed=confirmed,settings=settings)
+    return build_graph_from_records(records,regions,sample=sample,assembly=assembly,
+                                    settings=settings,**provenance)
+
+
+def reconstruct_regional_evidence(evidence,limits=SearchLimits()):
+    """Generate bounded candidates from an already constructed regional graph."""
+    result=reconstruct(evidence["graph"],limits)
+    result["candidate_engine_scope"]=result["scope"]
+    result["scope"]=evidence["scope"]+" Circular candidates are generated by bounded oriented-walk enumeration, not a physical ecDNA classification."
+    result["bam_evidence"]=evidence
+    return result
 
 def reconstruct_bam_regions(path,regions,*,sample,assembly,confirmed=False,
                             settings=EvidenceSettings(),limits=SearchLimits()):
     """Direct bounded local BAM → independent graph → generated candidates."""
     evidence=build_graph_from_bam(path,regions,sample=sample,assembly=assembly,
                                  confirmed=confirmed,settings=settings)
-    result=reconstruct(evidence["graph"],limits)
-    result["candidate_engine_scope"]=result["scope"]
-    result["scope"]=SCOPE+" Circular candidates are generated by bounded oriented-walk enumeration, not a physical ecDNA classification."
-    result["bam_evidence"]=evidence
-    return result
+    return reconstruct_regional_evidence(evidence,limits)

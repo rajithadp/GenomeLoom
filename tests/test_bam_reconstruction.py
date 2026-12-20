@@ -129,6 +129,12 @@ def test_regional_view_requires_local_opt_in(tmp_path,monkeypatch):
     assert next(m for m in at.metric if m.label=="Generated candidates").value=="3"
     assert next(m for m in at.metric if m.label=="Accepted variant links").value=="3"
     assert at.get("plotly_chart")
+    at.number_input(key="regional_breakpoint_tolerance").set_value(5).run()
+    assert not any(m.label=="Generated candidates" for m in at.metric)
+    at.button(key="regional_bam_run").click().run()
+    assert not at.error and not at.exception
+    grouped=at.session_state["regional_bam_reconstruction_result"]["report"]["bam_evidence"]
+    assert grouped["breakpoint_clustering"]["tolerance_bp"]==5
     # Editing a region invalidates the displayed snapshot without rerunning.
     at.text_area(key="regional_bam_regions").set_value("chr8:1000-1200").run()
     assert not any(m.label=="Generated candidates" for m in at.metric)

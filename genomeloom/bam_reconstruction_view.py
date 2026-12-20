@@ -9,11 +9,32 @@ import streamlit as st
 
 from genomeloom.analysis_job import enabled, _same_inputs
 from genomeloom.bam_reconstruction import (
-    SCOPE, EvidenceSettings, parse_regions, reconstruct_bam_regions,
+    EvidenceSettings, parse_regions, reconstruct_bam_regions,
 )
 from genomeloom.reconstruction_engine import SearchLimits
+from genomeloom.breakpoint_clustering import MAX_BREAKPOINT_TOLERANCE_BP
 
 _SNAPSHOT="regional_bam_reconstruction_result"
+
+
+def show_cluster_summary(ev):
+    grouping = ev["breakpoint_clustering"]
+    st.write("Breakpoint clusters")
+    st.caption("Support counts are distinct read keys across original pairs. "
+               "The full downloaded report retains each observed pair and its support. "
+               "Nearby events may be biologically distinct.")
+    rows = []
+    for c in grouping["clusters"]:
+        rows.append(dict(junction=c["junction_id"], accepted=c["accepted"],
+                         boundary_a=":".join(map(str,c["boundary_a"])),
+                         boundary_b=":".join(map(str,c["boundary_b"])),
+                         distinct_read_keys=c["n_distinct_read_keys"],
+                         exact_pairs=c["n_exact_pairs"],
+                         read_pair_observations=c["n_read_pair_observations"]))
+    if rows:
+        st.dataframe(pd.DataFrame(rows),hide_index=True)
+    else:
+        st.caption("No observed split-alignment pairs.")
 
 
 def show_bam_reconstruction(render_results):
@@ -52,7 +73,11 @@ def show_bam_reconstruction(render_results):
         a,b=st.columns(2)
         cap=a.number_input("Maximum candidates",1,500,300,key="regional_max_candidates")
         budget=b.number_input("Maximum graph transition attempts",1,200000,100000,1000,key="regional_max_steps")
-    settings=EvidenceSettings(int(mapq),int(amin),int(vmin),int(rmin),int(anchor),int(gap),int(indel),int(fetch))
+        tolerance=st.number_input("Breakpoint clustering tolerance (bp)",0,MAX_BREAKPOINT_TOLERANCE_BP,0,
+            key="regional_breakpoint_tolerance",
+            help="0 preserves exact mode. Positive values are experimental and may merge distinct nearby events.")
+    settings=EvidenceSettings(int(mapq),int(amin),int(vmin),int(rmin),int(anchor),int(gap),int(indel),int(fetch),
+                              breakpoint_tolerance_bp=int(tolerance))
     limits=SearchLimits(int(n),int(repeat),int(cap),int(budget))
     confirmed=st.checkbox("I confirm this indexed BAM contains unpaired ONT genomic reads for the declared sample "
                           "and assembly (or an explicitly invented fixture), and the region coordinates use that reference.",
@@ -80,12 +105,16 @@ def show_bam_reconstruction(render_results):
         st.session_state.pop(_SNAPSHOT,None)
         st.warning("BAM or index changed since the scan. Rerun to obtain a new snapshot.")
         return
-    st.caption("BAM-derived graph · exact observed split-alignment boundaries")
+    grouping=ev.get("breakpoint_clustering")
+    st.caption(f"BAM-derived graph · experimental {grouping['tolerance_bp']} bp breakpoint clustering"
+               if grouping else "BAM-derived graph · exact observed split-alignment boundaries")
     a,b,c=st.columns(3)
     a.metric("Fetched records",ev["diagnostics"].get("fetched_records",0))
     b.metric("Accepted variant links",ev["diagnostics"].get("accepted_variant_links",0))
     c.metric("Ordered constraints",len(ev["chain_evidence"]))
     with st.expander("BAM graph evidence"):
+        if grouping:
+            show_cluster_summary(ev)
         st.caption("Distinct read keys are (read group, query name). Alignment depth is not copy number.")
         st.write("Segment alignment depth")
         st.dataframe(pd.DataFrame(ev["segment_depth"]),hide_index=True)
@@ -102,4 +131,4 @@ def show_bam_reconstruction(render_results):
     st.download_button("Download generated graph (JSON)",json.dumps(ev["graph"],indent=2,allow_nan=False),
                        "genomeloom_bam_graph.json",mime="application/json",key="regional_graph_download")
     render_results(report,token)
-    st.caption(SCOPE)
+    st.caption(ev["scope"])
