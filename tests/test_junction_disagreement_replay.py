@@ -9,7 +9,7 @@ import tempfile
 import unittest
 
 from genomeloom.amplicon_matching import ORIGINS, PROVENANCE, build_amplicon_matching
-from validate_junction_disagreement import run
+from validation.validate_junction_disagreement import run
 
 
 class JunctionReplayTests(unittest.TestCase):

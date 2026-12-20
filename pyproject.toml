@@ -32,6 +32,7 @@ dependencies = [
 
 [project.optional-dependencies]
 tabix = ["pysam"]            # fast region lookups in tabix-indexed bedMethyl files
+dosage = ["scipy>=1.10"]     # optional joint relative-depth allocation
 dev = ["pytest"]
 
 [project.scripts]

@@ -13,7 +13,7 @@ from genomeloom.reconciliation_workspace_data import (
     build_group_snapshot, candidate_table, candidate_tsv, group_key, group_query_snapshot,
     junction_table,
 )
-from validate_junction_uncertainty import _read_snapshot, require
+from validation.validate_junction_uncertainty import _read_snapshot, require
 
 
 def run(root, out, *, sample, assembly, proximity_bp, confirmed):

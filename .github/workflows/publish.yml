@@ -23,7 +23,7 @@ jobs:
           pip install -e .
       - name: Run tests
         run: |
-          pytest -q
+          python -m pytest -q
 
   publish:
     needs: test

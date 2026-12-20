@@ -7,7 +7,7 @@ from unittest.mock import patch
 from genomeloom.reconstruction_engine import (
     SearchLimits, canonical_cycle, demo_graph, reconstruct, reconstruct_bytes,
 )
-from validate_genomeloom_reconstruction import signatures,oracle,validate
+from validation.validate_genomeloom_reconstruction import signatures,oracle,validate
 
 
 L=SearchLimits(max_occurrences=4,max_segment_occurrences=2)

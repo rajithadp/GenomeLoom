@@ -7,7 +7,7 @@ from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
-import validate_decoil_import as validator
+from validation import validate_decoil_import as validator
 
 from genomeloom.decoil_import import import_decoil, import_decoil_files
 

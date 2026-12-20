@@ -17,7 +17,7 @@ from genomeloom.junction_reconciliation_evidence import (
     inspect_junction_datasets, plan_dataset_queries, summarize_candidate_queries,
 )
 from genomeloom.unified_architecture import build_cycles_inventory
-from validate_junction_reconciliation_evidence import fixture_graph, geometry_oracle, synthetic_replay
+from validation.validate_junction_reconciliation_evidence import fixture_graph, geometry_oracle, synthetic_replay
 
 
 def declaration(side="A", **kwargs):

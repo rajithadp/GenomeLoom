@@ -9,7 +9,7 @@ from hashlib import sha256
 from pathlib import Path
 from unittest.mock import patch
 
-import validate_unified_architecture as validator
+from validation import validate_unified_architecture as validator
 
 from genomeloom.amplicons import parse_cycles
 from genomeloom.architecture_compare import normalize_path, canonical_path, breakpoint_occurrences

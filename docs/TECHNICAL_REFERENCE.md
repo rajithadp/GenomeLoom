@@ -265,7 +265,7 @@ seven ranked seeds, the 4.5 Mb selected plan, and both saved graph architectures
 without a BAM. No real data are bundled in the source repository. Use:
 
 ```bash
-python validate_automatic_discovery.py \
+python -m validation.validate_automatic_discovery \
   --bundle /path/to/GenomeLoom_COLO320DM_automatic_validation.zip \
   --out /path/to/new_validation_directory
 ```
@@ -327,7 +327,7 @@ candidate reports are exploratory research outputs.
 Validate on a tiny **invented** indexed BAM before attempting real regions:
 
 ```bash
-python validate_bam_reconstruction.py --out ~/genomeloom_validation/bam_reconstruction_v1
+python -m validation.validate_bam_reconstruction --out ~/genomeloom_validation/bam_reconstruction_v1
 ```
 
 This new directory includes an invented BAM, its index, the generated report
@@ -345,7 +345,7 @@ within these bounds (100, 300 and 400 bp).
 ### Validation without downloading sequencing data
 
 ```bash
-python validate_genomeloom_reconstruction.py --out ~/genomeloom_validation/independent_reconstruction_v1
+python -m validation.validate_genomeloom_reconstruction --out ~/genomeloom_validation/independent_reconstruction_v1
 ```
 
 The output directory must be new. Validation includes a hand-defined graph with
@@ -697,7 +697,7 @@ unavailable or negative-capacity flow results are not displayed as zero
 over-allocation. The classifier flags describe the entire reported
 amplicon, not the selected path or physical DNA localization. To compare
 dashboard summary values to the existing report for a confirmed local
-project, run `validate_project_loader.py` with its existing arguments and
+project, run `validation/validate_project_loader.py` with its existing arguments and
 the optional `--dashboard` flag.
 
 ### Integrated multilayer visualisation
@@ -774,13 +774,13 @@ introduced by these exports. No new reconstruction, annotation projection,
 copy-number calculation or BAM scan is triggered by figure settings.
 
 For a real-project regression, add `--publication` alongside `--multilayer`
-to `validate_project_loader.py` to check both supported layouts, exact
+to `validation/validate_project_loader.py` to check both supported layouts, exact
 figure geometry, complete data, package hashes and caption/source consistency.
 
 The view adds no reconstruction, classifier predictions, biological or
 clinical validation. The overlay is coordinate overlap, not physical ecDNA
 assignment or proof of gene integrity. For a confirmed local project, add
-`--multilayer` to `validate_project_loader.py` (optionally with
+`--multilayer` to `validation/validate_project_loader.py` (optionally with
 `--gene-gtf` and/or `--regulatory-bed` for compatible reference tracks) to
 compare figure data and rendered coordinates with the existing report.
 
@@ -815,7 +815,7 @@ ranking, sequence realignment, reconstruction refinement or biological
 classification is produced. Export JSON retains original and canonical
 coordinates, multiplicity partitions, junction counts and input digests.
 
-`validate_architecture_comparison.py` tests invariance to deliberate
+`validation/validate_architecture_comparison.py` tests invariance to deliberate
 coordinate-origin conversion, splitting, reversal and cyclic rotation,
 and discriminates repeated traversals and changed topology using
 transformed variants of a declared existing input. These are software
@@ -843,7 +843,7 @@ imply all member pairs overlap, identify a physical molecule or establish
 reconstruction accuracy. All zero-overlap pair rows remain available. No
 forced assignment, biological threshold or confidence score is introduced.
 
-`validate_amplicon_matching.py` replays the preliminary AA–CoRAL TSV against
+`validation/validate_amplicon_matching.py` replays the preliminary AA–CoRAL TSV against
 the extracted raw graph checksums and both CoRAL inclusive origin assumptions.
 It emits separate JSON and pair TSV snapshots and reports changes in positive
 links, component membership and intersection sizes. This is an exploratory
@@ -906,7 +906,7 @@ physical ecDNA validation. The original Genome Browser remains unchanged.
 Decoil's native import engine is separate; this graph-folder workspace
 currently accepts AA/CoRAL only.
 
-`validate_reconciliation_workspace.py` replays the UI data workflow on
+`validation/validate_reconciliation_workspace.py` replays the UI data workflow on
 the existing AA–CoRAL matching, disagreement and query-plan validation
 outputs for both origins and an explicitly selected matching proximity
 window. It compares all selected group records, source checksums, complete
@@ -930,7 +930,7 @@ does not determine the original coordinate origin. No graph or AA cycles
 file is synthesized. The native reconstruction workspace described below
 can compare explicitly selected paths under compatible declarations.
 
-The checksum-pinned replay script `validate_decoil_import.py` validates the
+The checksum-pinned replay script `validation/validate_decoil_import.py` validates the
 published Decoil-viz example (Zenodo record 10679429, as documented at
 https://github.com/madagiurgiu25/decoil-viz/blob/main/docs/example.md).
 Run it with `--root` pointing to the directory containing the published
@@ -962,7 +962,7 @@ of a biological molecule, de novo reconstruction, or cross-caller
 consensus is inferred. This is a separate ecDNA analysis engine; the
 general Genome Browser interface is unchanged.
 
-`validate_unified_architecture.py` replays the previously extracted
+`validation/validate_unified_architecture.py` replays the previously extracted
 COLO320DM AA/CoRAL cycle inventories against their manifest and existing
 geometry implementation, and independently checks the checksum-pinned
 Decoil toy example under unresolved and two explicitly exploratory origin
@@ -1001,9 +1001,9 @@ Genome Browser is unchanged.
 For the published Decoil-viz toy example, leave assembly and coordinate
 origin unresolved unless separately supported. Do not pair it with the
 COLO320DM AA/CoRAL data. The optional
-`validate_native_reconstruction_workspace.py` checks the pinned published
+`validation/validate_native_reconstruction_workspace.py` checks the pinned published
 files against the prior `decoil_origin_snapshots.json` generated by
-`validate_unified_architecture.py`, and independently replays all native
+`validation/validate_unified_architecture.py`, and independently replays all native
 display rows and complete TSV exports. Its cross-format comparisons use
 invented fixtures only. Pass `--root`, `--prior` and `--out`.
 
@@ -1038,7 +1038,7 @@ accuracy. If either inventory contains no reported paths, edge relationships
 against it remain unassessed. No junction tolerance, realignment, forced
 assignment, path reconstruction, scoring or consensus is performed.
 
-`validate_junction_disagreement.py` checks the existing COLO320DM AA/CoRAL
+`validation/validate_junction_disagreement.py` checks the existing COLO320DM AA/CoRAL
 source manifest and replays the prior graph-footprint overlap components
 under both origin scenarios. It independently derives all native path
 junction transitions and checks source-qualified incidence rows, multiplicities
@@ -1074,7 +1074,7 @@ declarations and graph snapshot hashes are preserved. The window is a
 sensitivity parameter and does not establish a biological breakpoint
 error bound or validate a coordinate origin.
 
-`validate_junction_uncertainty.py` reads the two prior AA–CoRAL junction
+`validation/validate_junction_uncertainty.py` reads the two prior AA–CoRAL junction
 disagreement JSON snapshots from `--root`, compares identical overlap
 components under explicitly supplied `--tolerances` (including zero),
 and independently verifies all bounded Cartesian endpoint mappings and
@@ -1126,7 +1126,7 @@ read evidence is not handled by this scanner; a paired-end AA dataset
 should not be supplied as an unpaired long-read dataset. Unrequested,
 unavailable, no-coverage and no-candidate results remain distinct.
 
-`validate_junction_reconciliation_evidence.py` reads the existing two
+`validation/validate_junction_reconciliation_evidence.py` reads the existing two
 AA–CoRAL junction disagreement snapshots from `--root`. It independently
 replays included-base/end conversion and native occurrence counts for
 both exploratory origins, retaining unmatched components. No BAM is
@@ -1177,7 +1177,7 @@ sampled or silently truncated. These diagnostics do not reconcile
 different assemblies, infer unreported structures, establish sample
 identity, select a preferred caller, or validate physical ecDNA.
 
-`validate_architecture_reconciliation.py` compares a declared source
+`validation/validate_architecture_reconciliation.py` compares a declared source
 inventory to itself and a deliberately transformed inventory with one
 extra duplicate-equivalent record. It checks every matrix row against
 the established pairwise implementation, preserves ambiguity and checks

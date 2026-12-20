@@ -8,7 +8,7 @@ from pathlib import Path
 import tempfile
 import unittest
 
-from validate_amplicon_matching import run
+from validation.validate_amplicon_matching import run
 
 
 class ReplayTests(unittest.TestCase):

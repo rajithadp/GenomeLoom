@@ -91,3 +91,5 @@ GenomeLoom's automatic reconstruction is experimental and intended for research 
 ## Citation and license
 
 Developed by Rajitha Don. If you use GenomeLoom in your research, please cite the software using [CITATION.cff](CITATION.cff) and record the version or Git commit used. GenomeLoom is released under the [MIT license](LICENSE).
+
+[Validation and benchmarking scripts](validation/README.md)

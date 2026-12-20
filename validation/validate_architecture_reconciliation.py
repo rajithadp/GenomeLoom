@@ -13,7 +13,7 @@ from pathlib import Path
 from genomeloom.amplicons import parse_cycles
 from genomeloom.architecture_compare import compare_paths
 from genomeloom.architecture_reconcile import reconcile_paths, RELATIONSHIPS
-from validate_architecture_comparison import transformed
+from validation.validate_architecture_comparison import transformed
 
 
 def main():

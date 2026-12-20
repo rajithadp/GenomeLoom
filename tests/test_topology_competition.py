@@ -5,7 +5,7 @@ import pytest
 
 from genomeloom.reconstruction_engine import SearchLimits,reconstruct
 from genomeloom.topology_competition import compare_topologies,canonical_open
-from validate_topology_competition import validate_report
+from validation.validate_topology_competition import validate_report
 
 
 def _graph(*, flanks=True, loop=True):

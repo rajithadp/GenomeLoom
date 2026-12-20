@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Replay a previously validated classifier feature snapshot in the integrated report.
 
-Requires the feature_validation JSON produced by validate_classifier_features.py
+Requires the feature_validation JSON produced by validation/validate_classifier_features.py
 from the same genuine run (or an explicit invented test fixture).
 """
 import argparse
