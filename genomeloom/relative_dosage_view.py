@@ -52,3 +52,5 @@ def show_relative_dosage(report,token):
         st.download_button("Download relative dosage evidence (JSON)",json.dumps(r,indent=2,allow_nan=False),
                            "genomeloom_relative_dosage.json",mime="application/json",key="relative_dosage_download_"+token)
         st.caption(r["scope"])
+    from genomeloom.joint_dosage_view import show_joint_dosage
+    show_joint_dosage(r,token)
