@@ -172,3 +172,81 @@ def test_screen_budget_fails_without_partial_ranking(tmp_path,monkeypatch):
     monkeypatch.setattr(module,"MAX_SCREEN_FETCH",1)
     with pytest.raises(ValueError,match="no partial ranking"):
         discover_adaptive_bam(p,sample="Invented",assembly="Synthetic",confirmed=True)
+
+
+def test_adaptive_reconstruction_retains_coarse_dosage_baseline(tmp_path):
+    import os
+    from genomeloom.adaptive_discovery import reconstruct_adaptive_discovered
+    from genomeloom.relative_dosage import measure_relative_dosage
+    p=_bam(tmp_path/"invented.bam")
+    d,text=discover_adaptive_bam(p,sample="Invented",assembly="Synthetic",confirmed=True)
+    r=reconstruct_adaptive_discovered(d)
+    assert r["bam_evidence"]["regions"]==d["plan"]["regions"]
+    assert r["adaptive_discovery"]["plan"]==d["plan"]
+    assert r["automatic_discovery"]["plan"]==d["coarse_discovery"]["plan"]
+    assert r["automatic_discovery"]["depth_windows"]==d["coarse_discovery"]["depth_windows"]
+    assert r["automatic_discovery"]["source"]["coverage_primitive"]=="samtools bedcov -Q 20 -G 0xf04 -j -X"
+    dosage=measure_relative_dosage(r,r["automatic_discovery"])
+    assert dosage["baseline_primary_depth"]==d["coarse_discovery"]["median_primary_depth"]
+    replay,_=discover_adaptive_bam(p,sample="Invented",assembly="Synthetic",confirmed=True,depth_text=text)
+    with pytest.raises(ValueError,match="live adaptive depth"):
+        reconstruct_adaptive_discovered(replay)
+    idx=Path(str(p)+".bai")
+    st=idx.stat()
+    os.utime(idx,ns=(st.st_atime_ns,st.st_mtime_ns+1000000))
+    with pytest.raises(ValueError,match="changed after discovery"):
+        reconstruct_adaptive_discovered(d)
+
+
+def test_adaptive_automatic_ui_opt_in_and_mode_invalidation(tmp_path,monkeypatch):
+    pytest.importorskip("streamlit")
+    from streamlit.testing.v1 import AppTest
+    app=Path(__file__).resolve().parents[1]/"genomeloom/app.py"
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("GENOMELOOM_ENABLE_ANALYSIS","1")
+    p=_bam(tmp_path/"invented.bam")
+    at=AppTest.from_file(str(app),default_timeout=30).run()
+    at.sidebar.radio(key="workspace_mode").set_value("ecDNA analysis").run()
+    at.text_input(key="automatic_bam_path").set_value(str(p))
+    at.text_input(key="automatic_sample").set_value("Invented")
+    at.selectbox(key="automatic_assembly").set_value("Synthetic")
+    at.checkbox(key="automatic_confirm").set_value(True)
+    at.run()
+    assert at.checkbox(key="automatic_adaptive").value is False
+    at.button(key="automatic_run").click().run()
+    assert not at.error and not at.exception
+    coarse=at.session_state["automatic_discovery_result"]
+    assert coarse["adaptive"] is False
+    assert "adaptive_discovery" not in coarse["report"]
+    at.checkbox(key="automatic_adaptive").set_value(True).run()
+    assert not any(m.label=="Generated candidates" for m in at.metric)
+    at.button(key="automatic_run").click().run()
+    assert not at.error and not at.exception
+    snap=at.session_state["automatic_discovery_result"]
+    assert snap["adaptive"] is True
+    assert snap["report"]["bam_evidence"]["regions"]==snap["discovery"]["plan"]["regions"]
+    assert snap["fine_depth_text"]
+    assert next(m.value for m in at.metric if m.label=="Additional fine-scale seeds")=="2"
+    assert next(m.value for m in at.metric if m.label=="Selected fine-scale seeds")=="1"
+    assert next(m.value for m in at.metric if m.label=="Candidates overlapping selected fine seed cores")=="0"
+    assert any("Download fine-scale depth windows" in d.label for d in at.get("download_button"))
+    assert snap["report"]["automatic_discovery"]["plan"]==coarse["discovery"]["plan"]
+    # Fine discovery still supports the existing dosage panel on expanded graph segments.
+    next(b for b in at.button if b.label=="Measure relative dosage").click().run()
+    assert not at.error and not at.exception
+    assert any(m.label=="Median primary-depth baseline" for m in at.metric)
+    at.checkbox(key="automatic_adaptive").set_value(False).run()
+    assert not any(m.label=="Generated candidates" for m in at.metric)
+
+
+def test_adaptive_no_coarse_seed_does_not_infer_graph(tmp_path):
+    pysam=pytest.importorskip("pysam")
+    from genomeloom.adaptive_discovery import reconstruct_adaptive_discovered
+    p=tmp_path/"empty.bam"
+    with pysam.AlignmentFile(str(p),"wb",header={"HD":{"SO":"coordinate"},"SQ":[{"SN":"chr1","LN":400000}]}):
+        pass
+    pysam.index(str(p))
+    d,text=discover_adaptive_bam(p,sample="Empty",assembly="Synthetic",confirmed=True)
+    assert d["plan"]["regions"]==[]
+    assert d["plan"]["n_selected_fine_seeds"]==0
+    assert reconstruct_adaptive_discovered(d) is None

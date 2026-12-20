@@ -10,6 +10,7 @@ from bisect import bisect_right
 from collections import defaultdict
 from dataclasses import asdict
 import hashlib
+import json
 from pathlib import Path
 import re
 import tempfile
@@ -20,8 +21,10 @@ from genomeloom.automatic_discovery import (
     discovery_from_depths, _merge,
 )
 from genomeloom.bam_reconstruction import (
-    Region, MAX_REGIONS, MAX_REGION_BP, validate_regions,
+    Region, MAX_REGIONS, MAX_REGION_BP, validate_regions, EvidenceSettings, reconstruct_bam_regions,
 )
+
+from genomeloom.reconstruction_engine import SearchLimits
 
 FINE_WINDOW_BP = 10_000
 FINE_PADDING_BP = 20_000
@@ -311,8 +314,46 @@ def discover_adaptive_bam(path, *, sample, assembly, confirmed=False,
                       source=dict(input_stamps=stamps, bam_header_sha256=header_sha,
                                   sample=sample, assembly=assembly, pysam_version=pysam.__version__,
                                   samtools_version=pysam.__samtools_version__,
+                                  coverage_primitive=f"samtools bedcov -Q {MIN_MAPQ} -G {hex(EXCLUDED_FLAGS)} -j -X",
                                   depth_origin="Supplied table; no live depth verification" if supplied else "Live BAM bedcov",
                                   identity_scope="File stamps and BAM header hash, not full file checksum; assembly user-declared."))
     if not _same_inputs(stamps):
         raise ValueError("BAM or BAI changed during discovery.")
     return report, depth_text
+
+
+def reconstruct_adaptive_discovered(discovery, *, settings=EvidenceSettings(), limits=SearchLimits()):
+    """Reconstruct only the live adaptive selected plan; retain coarse dosage baseline.
+
+    The original automatic_discovery field remains an exact replayable coarse
+    depth baseline, not a declaration of the expanded graph region plan.
+    The separate adaptive_discovery field records the actual region selection.
+    Saved-table comparisons belong to the separate validation command.
+    """
+    source = discovery["source"]
+    if source["depth_origin"] != "Live BAM bedcov":
+        raise ValueError("Interactive reconstruction requires live adaptive depth discovery.")
+    if not _same_inputs(source["input_stamps"]):
+        raise ValueError("BAM or index changed after discovery. Rerun discovery.")
+    regions = [Region(**r) for r in discovery["plan"]["regions"]]
+    if not regions:
+        return None
+    result = reconstruct_bam_regions(
+        source["input_stamps"]["bam"]["path"], regions,
+        sample=source["sample"], assembly=source["assembly"],
+        confirmed=True, settings=settings, limits=limits)
+    observed = result["bam_evidence"]["source"]
+    if (observed["input_stamps"] != source["input_stamps"] or
+            observed["bam_header_sha256"] != source["bam_header_sha256"] or
+            not _same_inputs(source["input_stamps"])):
+        raise ValueError("Discovery and graph reconstruction source snapshots differ.")
+    if result["bam_evidence"]["regions"] != discovery["plan"]["regions"]:
+        raise ValueError("Reconstructed regions differ from the adaptive selection.")
+    def snapshot(payload):
+        raw = json.dumps(payload, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+        return dict(snapshot_sha256=hashlib.sha256(raw).hexdigest(), **payload)
+    # Dosage retains the original matched-filter 100 kb replay, with the
+    # actual expanded region plan recorded in the distinct adaptive snapshot.
+    result["automatic_discovery"] = snapshot(dict(**discovery["coarse_discovery"], source=source))
+    result["adaptive_discovery"] = snapshot(discovery)
+    return result
