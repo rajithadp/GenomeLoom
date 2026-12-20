@@ -17,6 +17,9 @@ def make_generated_candidate_figure(candidate, *, circular=True):
     rows=candidate["fragments"]
     if not rows or rows[-1]["path_end0"]!=total or total<=0:
         raise ValueError("Invalid generated candidate geometry.")
+    is_open=rows[-1]["outgoing_junction"] is None
+    if circular and is_open:
+        raise ValueError("An open graph walk cannot be presented as a closed circular traversal.")
     palette=chromosome_palette(r["chromosome"] for r in rows)
     fig=go.Figure()
     labels,angles=[],[]
@@ -33,8 +36,9 @@ def make_generated_candidate_figure(candidate, *, circular=True):
         hover=(f'Occurrence {label} · {escape(row["segment_id"])}'
                f'<br>{escape(chrom)}:[{row["start0"]:,}, {row["end0"]:,})'
                f'<br>Traversal [{a:,}, {b:,}) bp'
-               f'<br>Outgoing junction {escape(row["outgoing_junction"])}'
-               f' ({row["junction_kind"]})'
+               + ("<br>Exposed graph endpoint" if row["outgoing_junction"] is None else
+                  f'<br>Outgoing junction {escape(row["outgoing_junction"])}'
+                  f' ({row["junction_kind"]})')
                + (" · closes cycle" if row["closes_cycle"] else "")
                +"<extra></extra>")
         common=dict(name=escape(chrom),legendgroup=escape(chrom),
@@ -61,5 +65,5 @@ def make_generated_candidate_figure(candidate, *, circular=True):
     else:
         fig.update_layout(**linear_layout(total))
         fig.update_xaxes(title="Position along generated candidate traversal (bp)")
-    fig.update_layout(title="GenomeLoom-generated graph candidate")
+    fig.update_layout(title="GenomeLoom-generated open graph walk" if is_open else "GenomeLoom-generated graph candidate")
     return fig

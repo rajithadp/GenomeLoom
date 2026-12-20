@@ -89,6 +89,8 @@ def _results(report,token):
         st.json({k:report[k] for k in ("method","graph_sha256","source_raw_sha256","limits","search")})
     st.download_button("Download generated candidate report (JSON)",json.dumps(report,indent=2,allow_nan=False),
         "genomeloom_generated_candidates.json",mime="application/json",key="independent_json_"+token)
+    from genomeloom.topology_competition_view import show_topology_competition
+    show_topology_competition(report,token)
     st.caption(report["scope"] if is_bam else SCOPE)
 
 
