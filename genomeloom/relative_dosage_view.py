@@ -54,3 +54,5 @@ def show_relative_dosage(report,token):
         st.caption(r["scope"])
     from genomeloom.joint_dosage_view import show_joint_dosage
     show_joint_dosage(r,token)
+    from genomeloom.chain_dosage_view import show_chain_dosage
+    show_chain_dosage(report,r,token)
