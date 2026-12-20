@@ -20,6 +20,7 @@ Use the relevant documentation in [docs/](../docs/) for inputs and example comma
 - [validate_automatic_discovery.py](validate_automatic_discovery.py)
 - [validate_bam_reconstruction.py](validate_bam_reconstruction.py)
 - [validate_breakpoint_clustering.py](validate_breakpoint_clustering.py)
+- [validate_caller_benchmark.py](validate_caller_benchmark.py) — [saved cross-caller concordance](../docs/CALLER_BENCHMARK.md)
 - [validate_chain_dosage.py](validate_chain_dosage.py)
 - [validate_cigar_event_evidence.py](validate_cigar_event_evidence.py) — [internal CIGAR event evidence](../docs/CIGAR_EVENT_EVIDENCE.md)
 - [validate_classifier_features.py](validate_classifier_features.py)
