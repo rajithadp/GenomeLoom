@@ -146,6 +146,8 @@ def show_automatic_analysis(render_results):
                 else:
                     st.caption("No records.")
         render_results(report,"automatic_"+token)
+        from genomeloom.relative_dosage_view import show_relative_dosage
+        show_relative_dosage(report,token)
     elif d["discovered_regions"]:
         st.warning("No seeds fit the reconstruction budget. Discovery only; choose smaller regions in manual analysis.")
     st.caption(SCOPE)
