@@ -54,13 +54,23 @@ def _results(report,token):
         n=path["chain_compatibility"]["n_matched_chains"]
         c.metric("Compatible graph constraints" if is_bam else "Compatible supplied chains","Not assessed" if n is None else n)
         layout=st.radio("Architecture",["Circular","Linear"],horizontal=True,key="independent_layout_"+token)
-        fig=make_generated_candidate_figure(path,circular=layout=="Circular")
-        if report["source_graph"]["assembly"]=="Synthetic":
-            fig.update_layout(title="Invented BAM · GenomeLoom-generated candidate" if is_bam else "Invented graph · GenomeLoom-generated candidate")
+        show_labels=st.checkbox("Show all fragment labels",value=True,key="independent_all_labels_"+token,
+                                help="Use displaced labels and leader lines; fragment widths stay proportional.")
+        identity_title=st.checkbox("Include sample and candidate ID in figure title",value=True,
+                                   key="independent_identity_title_"+token)
+        from genomeloom.candidate_annotation_view import candidate_gene_track
+        gene_pieces=candidate_gene_track(path,report["source_graph"]["assembly"],token)
+        graph=report["source_graph"]
+        invented_kind=("Invented BAM" if is_bam else "Invented graph") if graph["assembly"]=="Synthetic" else None
+        fig=make_generated_candidate_figure(path,circular=layout=="Circular",
+                                            gene_pieces=gene_pieces,show_all_labels=show_labels,
+                                            title_sample=graph["sample"] if identity_title else None,
+                                            title_assembly=graph["assembly"],
+                                            invented_kind=invented_kind)
         config=topology_plot_config()
         config["toImageButtonOptions"]["filename"]="genomeloom_generated_candidate"
         st.plotly_chart(fig,use_container_width=True,config=config,key="independent_plot_"+token)
-        st.caption("Colors identify source chromosomes; the chart shows a computationally possible closed traversal, not a confirmed physical ecDNA molecule.")
+        st.caption("Colors identify source chromosomes. The separate strand track distinguishes forward and reverse fragments; diamonds mark variant junctions. The linear view unwraps the same closed walk. Neither view confirms a physical ecDNA molecule.")
         with st.expander("Fragments and junctions"):
             st.dataframe(pd.DataFrame(path["fragments"]),hide_index=True)
             st.download_button("Download generated fragments (TSV)",_tsv(path),
