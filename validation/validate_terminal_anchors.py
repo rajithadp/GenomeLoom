@@ -153,7 +153,7 @@ def sequence_masks(source,regions,groups,settings,reference_path,expected_sha,*,
         sequence_fetch_occurrences=fetched)
 
 
-def prepare_audit(bam,bundle,overlap_bundle,*,confirmed=False):
+def prepare_audit(bam,bundle,overlap_bundle,*,confirmed=False,include_records=False):
     check(confirmed is True,"Explicit BAM confirmation required.")
     bundle,overlap_bundle=Path(bundle),Path(overlap_bundle)
     for p in (bundle,overlap_bundle):
@@ -184,7 +184,8 @@ def prepare_audit(bam,bundle,overlap_bundle,*,confirmed=False):
     baseline_sha=sha(bundle)
     replay_overlap(overlap_bundle,graph["sample"],prior,baseline_sha,groups,capture.support,regions,settings,ids)
     print("Strict graph, candidate, pair support and all saved overlap tables: PASS",flush=True)
-    return prior,settings,source,regions,groups,capture.support,ids,baseline_sha
+    result=(prior,settings,source,regions,groups,capture.support,ids,baseline_sha)
+    return (*result,records,provenance) if include_records else result
 
 
 def terminal_scenarios(groups,support,regions,settings,ids,masks):

@@ -84,13 +84,10 @@ def verify_zero(old,new):
                       "Invalid zero-indel anchor.")
 
 
-def validate(bam,bundle,overlap_bundle,terminal_bundle,out,*,reference,reference_sha256,confirmed=False):
-    check(confirmed is True,"Explicit BAM confirmation required.")
-    terminal_bundle,out=Path(terminal_bundle),Path(out)
-    check(not out.exists(),"Choose a new output directory.")
-    check(terminal_bundle.stat().st_size<=64*1024**2,"Input archive exceeds bound.")
-    prior,settings,source,regions,groups,support,ids,baseline_sha=prepare_audit(
-        bam,bundle,overlap_bundle,confirmed=confirmed)
+def replay_inputs(bam,bundle,overlap_bundle,terminal_bundle,*,reference,reference_sha256,confirmed):
+    """Live prior graph and complete indel audit replay; retain records in memory."""
+    prior,settings,source,regions,groups,support,ids,baseline_sha,records,provenance=prepare_audit(
+        bam,bundle,overlap_bundle,confirmed=confirmed,include_records=True)
     sample=prior["source_graph"]["sample"]
     print("Comparing original contiguous and bounded gapped sequence columns in one regional pass…",flush=True)
     combined,seq_provenance=sequence_masks(source,regions,groups,settings,reference,reference_sha256,
@@ -130,6 +127,17 @@ def validate(bam,bundle,overlap_bundle,terminal_bundle,out,*,reference,reference
               f"recurrent exact pairs {s['recurrent_exact_pairs']} | "
               f"interchromosomal {s['recurrent_exact_interchromosomal_pairs']}",flush=True)
 
+    return prior,settings,source,regions,groups,support,ids,baseline_sha,overlap_sha,seq_provenance,tracks,records,provenance,results
+
+
+def validate(bam,bundle,overlap_bundle,terminal_bundle,out,*,reference,reference_sha256,confirmed=False):
+    check(confirmed is True,"Explicit BAM confirmation required.")
+    terminal_bundle,out=Path(terminal_bundle),Path(out)
+    check(not out.exists(),"Choose a new output directory.")
+    check(terminal_bundle.stat().st_size<=64*1024**2,"Input archive exceeds bound.")
+    prior,settings,source,regions,groups,support,ids,baseline_sha,overlap_sha,seq_provenance,tracks,records,provenance,results=replay_inputs(
+        bam,bundle,overlap_bundle,terminal_bundle,reference=reference,reference_sha256=reference_sha256,confirmed=confirmed)
+    sample=prior["source_graph"]["sample"]
     check(_same_inputs(source["input_stamps"]),"BAM/BAI changed during audit.")
     out.mkdir(parents=True,exist_ok=False)
     for s,obs,families,pairs in results:
