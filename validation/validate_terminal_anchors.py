@@ -100,7 +100,7 @@ def aligned_mask(record,alignment,side,reference,limit):
                    for x,y in zip(query.upper(),bases.upper()))
 
 
-def sequence_masks(source,regions,groups,settings,reference_path,expected_sha):
+def sequence_masks(source,regions,groups,settings,reference_path,expected_sha,*,mask_builder=aligned_mask):
     import pysam
     check(isinstance(expected_sha,str) and len(expected_sha)==64 and
           all(c in "0123456789abcdef" for c in expected_sha.lower()),"Provide a SHA-256 digest.")
@@ -142,7 +142,7 @@ def sequence_masks(source,regions,groups,settings,reference_path,expected_sha):
                 for side,expected in desired.get((key,a.geometry),{}).items():
                     if a!=expected:continue
                     k=(key,a.geometry,side)
-                    mask=aligned_mask(r,a,side,ref,max(ANCHORS)+MAX_OVERLAP)
+                    mask=mask_builder(r,a,side,ref,max(ANCHORS)+MAX_OVERLAP)
                     if k not in masks:masks[k]=mask
                     elif masks[k]!=mask:masks[k]=None  # conflicting SEQ, fail closed
     check(_same_inputs(stamps) and _same_inputs(source["input_stamps"]),
@@ -153,11 +153,9 @@ def sequence_masks(source,regions,groups,settings,reference_path,expected_sha):
         sequence_fetch_occurrences=fetched)
 
 
-def validate(bam,bundle,overlap_bundle,out,*,confirmed=False,reference=None,reference_sha256=None):
+def prepare_audit(bam,bundle,overlap_bundle,*,confirmed=False):
     check(confirmed is True,"Explicit BAM confirmation required.")
-    check((reference is None)==(reference_sha256 is None),"Supply both reference and reference SHA-256, or neither.")
-    bundle,overlap_bundle,out=Path(bundle),Path(overlap_bundle),Path(out)
-    check(not out.exists(),"Choose a new output directory.")
+    bundle,overlap_bundle=Path(bundle),Path(overlap_bundle)
     for p in (bundle,overlap_bundle):
         check(p.stat().st_size<=64*1024**2,"Input archive exceeds bound.")
     with zipfile.ZipFile(bundle) as z:names=z.namelist()
@@ -186,17 +184,17 @@ def validate(bam,bundle,overlap_bundle,out,*,confirmed=False,reference=None,refe
     baseline_sha=sha(bundle)
     replay_overlap(overlap_bundle,graph["sample"],prior,baseline_sha,groups,capture.support,regions,settings,ids)
     print("Strict graph, candidate, pair support and all saved overlap tables: PASS",flush=True)
-    masks=None;seq_provenance=None
-    if reference is not None:
-        print("Checking exact FASTA and actual BAM terminal sequence columns…",flush=True)
-        masks,seq_provenance=sequence_masks(source,regions,groups,settings,reference,reference_sha256)
+    return prior,settings,source,regions,groups,capture.support,ids,baseline_sha
+
+
+def terminal_scenarios(groups,support,regions,settings,ids,masks):
     inventory=terminal_rows(groups,ids)
     # Diagnostic per-read rows for both failed and retained groups. Each
     # row can be reconciled with scenario observations using its ID/index.
     by_transition={(v["audit_read_id"],v["transition_index"]):v for v in inventory}
     scenarios=[]
     for anchor in ANCHORS:
-        result=audit_anchor(groups,capture.support,regions,settings,anchor,ids,masks)
+        result=audit_anchor(groups,support,regions,settings,anchor,ids,masks)
         summary,obs,_,_=result
         old_compatible=0
         for key,rows in sorted(groups.items()):
@@ -218,6 +216,24 @@ def validate(bam,bundle,overlap_bundle,out,*,confirmed=False,reference=None,refe
         scenarios.append(result)
         print(f"{anchor} bp anchor | all cuts {old_compatible} | cut-specific {summary['compatible_read_groups']} | "
               f"recurrent families {summary['recurrent_families']} | interchromosomal {summary['recurrent_interchromosomal_families']}",flush=True)
+    return inventory,scenarios
+
+
+def validate(bam,bundle,overlap_bundle,out,*,confirmed=False,reference=None,reference_sha256=None):
+    check(confirmed is True,"Explicit BAM confirmation required.")
+    check((reference is None)==(reference_sha256 is None),"Supply both reference and reference SHA-256, or neither.")
+    bundle,overlap_bundle,out=Path(bundle),Path(overlap_bundle),Path(out)
+    check(not out.exists(),"Choose a new output directory.")
+    for p in (bundle,overlap_bundle):
+        check(p.stat().st_size<=64*1024**2,"Input archive exceeds bound.")
+    prior,settings,source,regions,groups,support,ids,baseline_sha=prepare_audit(
+        bam,bundle,overlap_bundle,confirmed=confirmed)
+    ev0=prior["bam_evidence"];graph=prior["source_graph"]
+    masks=None;seq_provenance=None
+    if reference is not None:
+        print("Checking exact FASTA and actual BAM terminal sequence columns…",flush=True)
+        masks,seq_provenance=sequence_masks(source,regions,groups,settings,reference,reference_sha256)
+    inventory,scenarios=terminal_scenarios(groups,support,regions,settings,ids,masks)
     check(_same_inputs(source["input_stamps"]),"BAM/BAI changed during audit.")
     out.mkdir(parents=True,exist_ok=False)
     write_tsv(out/"terminal_context.tsv",inventory,["audit_read_id","transition_index","observed_pair","overlap_bp"])

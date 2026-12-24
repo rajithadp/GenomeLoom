@@ -57,9 +57,11 @@ class Choice:
     early_trim: int
     late_trim: int
     pair: tuple|None
+    early_anchor_query_bp: int = 0
+    late_anchor_query_bp: int = 0
 
 
-def compatible_choices(rows, settings, regions, anchor):
+def compatible_choices(rows, settings, regions, anchor, *, anchor_extent=None):
     """All cut choices contained in some complete feasible chain.
 
     A two-pass dynamic program tests adjacent choices jointly: the middle
@@ -69,6 +71,8 @@ def compatible_choices(rows, settings, regions, anchor):
     group checks are re-evaluated. If any locally feasible alternative would
     be reference-contiguous or outside regions, fail closed instead of
     preferentially retaining variant or in-region alternatives.
+    Experimental anchor_extent(record, side, trim) may return the required
+    retained query span or None. Default contiguous-anchor behavior is unchanged.
     """
     if type(anchor) is not int or anchor not in ANCHORS:
         raise ValueError("Use a declared anchor in 5, 10, 15 or 20 bp.")
@@ -113,8 +117,15 @@ def compatible_choices(rows, settings, regions, anchor):
         options=[]
         for offset in range(n+1):
             t,u=n-offset,offset
-            if early-t<anchor or late-u<anchor:
-                continue
+            if anchor_extent is None:
+                if early-t<anchor or late-u<anchor:
+                    continue
+                x=y=0
+            else:
+                x=anchor_extent(r,"right",t)
+                y=anchor_extent(s,"left",u)
+                if x is None or y is None:
+                    continue
             if not (retains(a,0,t) and retains(b,u,0)):
                 continue
             p,q=_move_inward(_exit(a),t),_move_inward(_entry(b),u)
@@ -122,7 +133,7 @@ def compatible_choices(rows, settings, regions, anchor):
                 return {}, "feasible_cut_outside_declared_regions"
             if _reference_connection(p,q):
                 return {}, "feasible_reference_contiguous_choice"
-            options.append(Choice(t,u,_pair(p,q)))
+            options.append(Choice(t,u,_pair(p,q),x,y))
         if not options:
             return {}, "no_locally_feasible_cut"
         choices.append(options)
@@ -132,16 +143,23 @@ def compatible_choices(rows, settings, regions, anchor):
 
     # All choices compatible with some valid prefix and suffix. Joint record
     # feasibility is local, so prefix AND suffix implies a complete path.
+    def joint(a,left,right):
+        l=left.late_trim if left else 0
+        r=right.early_trim if right else 0
+        span=a.qend-a.qstart-l-r
+        return (retains(a,l,r) and
+                (left is None or left.late_anchor_query_bp<=span) and
+                (right is None or right.early_anchor_query_bp<=span))
     forward=[set() for _ in choices]
-    forward[0]={j for j,c in enumerate(choices[0]) if retains(aa[0],0,c.early_trim)}
+    forward[0]={j for j,c in enumerate(choices[0]) if joint(aa[0],None,c)}
     for i in range(1,len(choices)):
         forward[i]={j for j,c in enumerate(choices[i]) if any(
-            retains(aa[i],choices[i-1][k].late_trim,c.early_trim) for k in forward[i-1])}
+            joint(aa[i],choices[i-1][k],c) for k in forward[i-1])}
     reverse=[set() for _ in choices]
-    reverse[-1]={j for j,c in enumerate(choices[-1]) if retains(aa[-1],c.late_trim,0)}
+    reverse[-1]={j for j,c in enumerate(choices[-1]) if joint(aa[-1],c,None)}
     for i in range(len(choices)-2,-1,-1):
         reverse[i]={j for j,c in enumerate(choices[i]) if any(
-            retains(aa[i+1],c.late_trim,choices[i+1][k].early_trim) for k in reverse[i+1])}
+            joint(aa[i+1],c,choices[i+1][k]) for k in reverse[i+1])}
     if not forward[-1]&reverse[-1]:
         return {}, "no_complete_compatible_chain"
     return {i+1:tuple(choices[i][j] for j in sorted(forward[i]&reverse[i]))
