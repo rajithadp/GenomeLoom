@@ -256,10 +256,18 @@ def _chain_signature(states,edges):
 
 
 def build_graph_from_records(records,regions,*,sample,assembly,settings=EvidenceSettings(),
-                             blocked_keys=(),source=None,fetch_diagnostics=None,audit=None):
+                             blocked_keys=(),source=None,fetch_diagnostics=None,audit=None,
+                             _experimental_recovered=None):
     """Pure evidence assembly, shared with the indexed-BAM path and fixtures."""
     settings.validate()
     regions=validate_regions(regions)
+    # Private experimental entry point. Production callers never supply it.
+    # Only live, sequence-replayed single-overlap observations may be passed
+    # by the experimental scenario driver. Do not mix with clustering/audits.
+    recovered = dict(_experimental_recovered or {})
+    if recovered and (settings.breakpoint_tolerance_bp or audit is not None):
+        raise ValueError("Experimental recovered links require exact mode without an observer.")
+    recovered_seen={}
     blocked=set(blocked_keys)
     diag=Counter(fetch_diagnostics or {})
     unique={}
@@ -303,6 +311,26 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
         diag["read_keys_"+why]+=1
         if audit is not None:
             audit.note_group(key,rows,why,regions,settings)
+        if key in recovered:
+            if why!="ambiguous_query_order_or_gap":
+                raise ValueError("Recovered key not in original strict query-failure group.")
+            # Check actual original boundaries and the one declared overlap.
+            from genomeloom.overlap_evidence import _move_inward
+            from genomeloom.terminal_anchor_evidence import MAX_OVERLAP, ordered_records
+            rr=ordered_records(rows)
+            overlaps=[(r.alignment,s.alignment) for r,s in zip(rr,rr[1:])
+                      if r.alignment.qend>s.alignment.qstart]
+            if len(overlaps)!=1:
+                raise ValueError("Recovered admission requires exactly one overlap.")
+            a,b=overlaps[0]
+            n=a.qend-b.qstart
+            pair=recovered[key]
+            possible={_pair(_move_inward(_exit(a),t),_move_inward(_entry(b),n-t))
+                      for t in range(n+1)} if 0<n<=MAX_OVERLAP else set()
+            if pair not in possible or _reference_connection(*pair) or not all(
+                    _port_in_regions(p,regions) for p in pair):
+                raise ValueError("Recovered pair is not an in-region actual overlap cut.")
+            recovered_seen[key]=pair
         if ordered is None:
             continue
         links=[]
@@ -329,6 +357,23 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
                 if audit is not None:
                     audit.note_link(key,"in_region_variant")
         linked[key]=(ordered,links)
+    if recovered_seen != recovered:
+        raise ValueError("Experimental recovered read keys missing from actual records.")
+    strict_counts={p:len(keys) for p,keys in variant_support.items()} if recovered else {}
+    additional=defaultdict(set)
+    for key,pair in recovered_seen.items():
+        # A query-failure group cannot also have strict accepted transitions.
+        additional[pair].add(key)
+    for pair,keys in additional.items():
+        variant_support[pair].update(keys)
+        variant_gap[pair].extend([0]*len(keys))  # overlap resolved by the selected cut
+        if len(variant_support[pair])<settings.min_variant_read_keys:
+            raise ValueError("Selected experimental pair below original union support threshold.")
+    if len(variant_support)>MAX_VARIANT_LINKS:
+        raise ValueError("Distinct exact split-link budget exceeded.")
+    if recovered:
+        diag["experimental_recovered_read_keys"]=len(recovered)
+        diag["experimental_selected_pairs"]=len(additional)
     raw_support, raw_gap = variant_support, variant_gap
     diag["distinct_observed_variant_links"]=len(raw_support)
     cluster_rows = None
@@ -421,9 +466,12 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
                                   b_segment=b[0],b_side=b[1],n_distinct_read_keys=n,**extra))
         return jid
     for p,keys in sorted(accepted.items()):
+        extra=(dict(n_original_strict_read_keys=strict_counts.get(p,0),
+                    n_experimental_recovered_read_keys=len(additional.get(p,set())))
+               if recovered else {})
         variant_ids[p]=add(ports[p[0]],ports[p[1]],"variant",len(keys),
                            boundary_a=list(p[0]),boundary_b=list(p[1]),
-                           min_query_gap_bp=min(variant_gap[p]),max_query_gap_bp=max(variant_gap[p]))
+                           min_query_gap_bp=min(variant_gap[p]),max_query_gap_bp=max(variant_gap[p]),**extra)
     for left,right in ref_pairs:
         pair=(left["id"],right["id"])
         keys=ref_support[pair]
@@ -509,6 +557,12 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
                 retain(key,states,edges)
             states,edges=[first,last],[jid]
         retain(key,states,edges)
+    # Only a one-transition constraint is added for a recovered read. No
+    # projected middle-record bridge, non-overlap transition or long chain is
+    # inferred from experimental evidence.
+    for key,pair in sorted(recovered_seen.items()):
+        retain(key,[_token(ports[pair[0]],False),_token(ports[pair[1]],True)],
+               [variant_ids[pair]])
     chain_rows=[]
     chains=[]
     for i,((states,edges),keys) in enumerate(sorted(chain_keys.items()),1):
@@ -531,6 +585,13 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
                 segment_depth=depth,junction_evidence=edge_evidence,chain_evidence=chain_rows,
                 below_threshold_variant_links=[dict(boundary_a=list(p[0]),boundary_b=list(p[1]),
                     n_distinct_read_keys=len(keys)) for p,keys in sorted(variant_support.items()) if p not in accepted])
+    if recovered:
+        report["method"]="GenomeLoom experimental ambiguity-aware regional graph v0.1"
+        report["scope"]=("Experimental conditional graph with selected single-overlap cuts from a "
+            "live sequence-anchor replay. Strict exact variant support is retained; experimental "
+            "support is counted separately and each recovered read key contributes one chosen "
+            "transition. Coverage and reference edges use the original detailed alignments. "
+            "Not a production reconstruction, biological classification or calibrated dosage.")
     if cluster_rows is not None:
         for row in cluster_rows:
             p = (tuple(row["boundary_a"]), tuple(row["boundary_b"]))
