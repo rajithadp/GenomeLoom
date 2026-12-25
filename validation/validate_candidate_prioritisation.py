@@ -100,7 +100,7 @@ def _same_tree(replayed,saved):
     return len(paths)
 
 
-def validate(bundle,reference_run_dir,topology_dir,out):
+def validate(bundle,reference_run_dir,topology_dir,out, *, on_comparison=None):
     bundle,reference_run_dir,topology_dir,out=map(Path,(bundle,reference_run_dir,topology_dir,out))
     check(not out.exists(),"Choose a new output directory.")
     prior=json.loads((topology_dir/"manifest.json").read_text())
@@ -114,6 +114,8 @@ def validate(bundle,reference_run_dir,topology_dir,out):
                 check(expected==architecture_key(candidate,circular),"Family geometry differs from independent variant-cut oracle.")
                 identity_checks+=1
         review.add(ident,r,c,evidence)
+        if on_comparison is not None:
+            on_comparison(ident,r,c,evidence)
     out.parent.mkdir(parents=True,exist_ok=True)
     with tempfile.TemporaryDirectory(prefix=".candidate_review_",dir=out.parent) as temp:
         temp=Path(temp)
