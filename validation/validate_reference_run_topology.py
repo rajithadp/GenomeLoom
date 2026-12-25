@@ -194,7 +194,7 @@ def _verify_previous(new, row, r, t):
           _verify_chains(new)==row["chain_comparison_check"],"Previous graph or chain replay differs.")
 
 
-def validate(bundle,reference_run_dir,out,run_bounds=(4,6,8)):
+def validate(bundle,reference_run_dir,out,run_bounds=(4,6,8), *, on_comparison=None):
     bundle,prior,out=map(Path,(bundle,reference_run_dir,out))
     check(not out.exists(),"Choose a new output directory.")
     check(bundle.stat().st_size<=MAX_ARCHIVE_BYTES,"Input archive exceeds bound.")
@@ -273,6 +273,8 @@ def validate(bundle,reference_run_dir,out,run_bounds=(4,6,8)):
                         circle_lap_statuses=dict(Counter(x["full_lap_status"] for x in comparison["circular_comparison"])),
                         **audit)
                     summary.append(sr)
+                    if on_comparison is not None:
+                        on_comparison(ident,new,comparison,r["bam_evidence"])
                     circle_rows.extend(dict(**ident,**x) for x in comparison["circular_comparison"])
                     witnesses.extend(dict(**ident,**x) for x in comparison["full_lap_pairs"] or [])
                     rep=(b,n)
