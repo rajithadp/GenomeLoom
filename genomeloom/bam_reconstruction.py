@@ -263,12 +263,13 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
     regions=validate_regions(regions)
     # Private experimental entry point. Production callers never supply it.
     # Only live, sequence-replayed single-overlap observations may be passed
-    # by the experimental scenario driver. Do not mix with clustering/audits.
+    # by the experimental scenario driver. Ordinary clustering and observers
+    # remain forbidden. Coherent projection may follow admitted cuts explicitly.
     recovered = dict(_experimental_recovered or {})
     if type(_experimental_port_tolerance) is not int or not 0 <= _experimental_port_tolerance <= MAX_BREAKPOINT_TOLERANCE_BP:
         raise ValueError("Invalid experimental port tolerance.")
-    if _experimental_port_tolerance and (settings.breakpoint_tolerance_bp or audit is not None or recovered):
-        raise ValueError("Shared-port projection requires exact mode without other experiments.")
+    if _experimental_port_tolerance and (settings.breakpoint_tolerance_bp or audit is not None):
+        raise ValueError("Shared-port projection requires exact mode without an observer.")
     if recovered and (settings.breakpoint_tolerance_bp or audit is not None):
         raise ValueError("Experimental recovered links require exact mode without an observer.")
     recovered_seen={}
@@ -398,6 +399,37 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
         for row in coherent_rows["projected_pairs"]:
             q = (tuple(row["boundary_a"]),tuple(row["boundary_b"]))
             row["n_distinct_read_keys"] = len(variant_support[q])
+        if recovered:
+            # Original exact support and recovered (conditional) support form
+            # disjoint read-key sets. Project each set with the SAME original
+            # pair map and take actual unions, not sums of member counts.
+            projected_strict = defaultdict(set)
+            projected_additional = defaultdict(set)
+            for p,q in mapping.items():
+                projected_strict[q].update(raw_support[p] - additional.get(p,set()))
+                projected_additional[q].update(additional.get(p,set()))
+            for row in coherent_rows["projected_pairs"]:
+                q = (tuple(row["boundary_a"]),tuple(row["boundary_b"]))
+                a,b = projected_strict[q],projected_additional[q]
+                if a & b or a | b != variant_support[q]:
+                    raise ValueError("Conditional projected support union differs.")
+                row["n_original_strict_read_keys"] = len(a)
+                row["n_experimental_recovered_read_keys"] = len(b)
+                row["present_in_conditional_input"] = row.pop("observed_exact_pair")
+                row["observed_exact_pair"] = bool(strict_counts.get(q,0))
+                row["n_conditional_input_pairs"] = row.pop("n_exact_pairs")
+                for member in row["members"]:
+                    p = (tuple(member["boundary_a"]),tuple(member["boundary_b"]))
+                    member["n_original_strict_read_keys"] = strict_counts.get(p,0)
+                    member["n_experimental_recovered_read_keys"] = len(additional.get(p,set()))
+            for group in coherent_rows["port_groups"]:
+                group["strongest_conditional_input_pair_read_keys"] = group.pop("strongest_exact_pair_read_keys")
+            strict_counts = {p:len(keys) for p,keys in projected_strict.items()}
+            additional = projected_additional
+            # Each selected cut still contributes exactly one projected
+            # transition. Do not infer the rest of the recovered read chain.
+            recovered_seen = {key:mapping[p] for key,p in recovered_seen.items()}
+            coherent_rows["conditional_overlap_inputs"] = True
         diag["distinct_coherent_variant_links"] = len(variant_support)
         linked = {key: (ordered, [
             None if link is None else (port_map[link[0]],port_map[link[1]],mapping[link[2]])
@@ -627,6 +659,16 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
             "No fabricated pair combinations, sequence realignment, absolute dosage "
             "or physical ecDNA classification. Nearby distinct events may be merged."
         )
+        if recovered:
+            report["method"] = "GenomeLoom experimental overlap-recovered coherent port graph v0.1"
+            report["scope"] = (
+                "Conditional sequence-supported selected single-overlap cuts followed by shared same-side "
+                "port projection. Input pairs include strict observations AND selected cut hypotheses; "
+                "projected coordinates need not be exact observed pairs. Actual strict and recovered "
+                "read-key unions are separate; recovered reads contribute one projected transition only. "
+                "Reference support and depth are recomputed from original detailed alignments. "
+                "Not production reconstruction, biological classification or calibrated dosage."
+            )
         for row in coherent_rows["projected_pairs"]:
             q = (tuple(row["boundary_a"]),tuple(row["boundary_b"]))
             row["junction_id"] = variant_ids.get(q)
