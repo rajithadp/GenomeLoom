@@ -257,7 +257,7 @@ def _chain_signature(states,edges):
 
 def build_graph_from_records(records,regions,*,sample,assembly,settings=EvidenceSettings(),
                              blocked_keys=(),source=None,fetch_diagnostics=None,audit=None,
-                             _experimental_recovered=None):
+                             _experimental_recovered=None, _experimental_port_tolerance=0):
     """Pure evidence assembly, shared with the indexed-BAM path and fixtures."""
     settings.validate()
     regions=validate_regions(regions)
@@ -265,6 +265,10 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
     # Only live, sequence-replayed single-overlap observations may be passed
     # by the experimental scenario driver. Do not mix with clustering/audits.
     recovered = dict(_experimental_recovered or {})
+    if type(_experimental_port_tolerance) is not int or not 0 <= _experimental_port_tolerance <= MAX_BREAKPOINT_TOLERANCE_BP:
+        raise ValueError("Invalid experimental port tolerance.")
+    if _experimental_port_tolerance and (settings.breakpoint_tolerance_bp or audit is not None or recovered):
+        raise ValueError("Shared-port projection requires exact mode without other experiments.")
     if recovered and (settings.breakpoint_tolerance_bp or audit is not None):
         raise ValueError("Experimental recovered links require exact mode without an observer.")
     recovered_seen={}
@@ -377,6 +381,27 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
     raw_support, raw_gap = variant_support, variant_gap
     diag["distinct_observed_variant_links"]=len(raw_support)
     cluster_rows = None
+    coherent_rows = None
+    if _experimental_port_tolerance:
+        from genomeloom.coherent_ports import coherent_port_plan, preview_from_counts
+        counts = {p:len(keys) for p,keys in raw_support.items()}
+        port_map, mapping, groups = coherent_port_plan(counts, regions, _experimental_port_tolerance)
+        coherent_rows = preview_from_counts(counts, regions, _experimental_port_tolerance,
+                                           _plan=(port_map,mapping,groups))
+        # Recompute union support from actual detailed records, never from
+        # preview count bounds. Keep each original pair correlated.
+        variant_support = defaultdict(set)
+        variant_gap = defaultdict(list)
+        for p,q in mapping.items():
+            variant_support[q].update(raw_support[p])
+            variant_gap[q].extend(raw_gap[p])
+        for row in coherent_rows["projected_pairs"]:
+            q = (tuple(row["boundary_a"]),tuple(row["boundary_b"]))
+            row["n_distinct_read_keys"] = len(variant_support[q])
+        diag["distinct_coherent_variant_links"] = len(variant_support)
+        linked = {key: (ordered, [
+            None if link is None else (port_map[link[0]],port_map[link[1]],mapping[link[2]])
+            for link in links]) for key,(ordered,links) in linked.items()}
     if settings.breakpoint_tolerance_bp:
         mapping, clusters = cluster_variant_links(raw_support, regions, settings.breakpoint_tolerance_bp)
         variant_support = {c["representative"]: c["keys"] for c in clusters}
@@ -592,6 +617,22 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
             "support is counted separately and each recovered read key contributes one chosen "
             "transition. Coverage and reference edges use the original detailed alignments. "
             "Not a production reconstruction, biological classification or calibrated dosage.")
+    if coherent_rows is not None:
+        report["method"] = "GenomeLoom experimental shared-port evidence graph v0.1"
+        report["scope"] = (
+            "Conditional same-side breakpoint projection across observed pairs. "
+            "Projected coordinates may not be exact observed pairs. Original actual "
+            "record read-key unions and directed transitions are preserved; reference "
+            "support and bridges are recalculated using the original matched blocks. "
+            "No fabricated pair combinations, sequence realignment, absolute dosage "
+            "or physical ecDNA classification. Nearby distinct events may be merged."
+        )
+        for row in coherent_rows["projected_pairs"]:
+            q = (tuple(row["boundary_a"]),tuple(row["boundary_b"]))
+            row["junction_id"] = variant_ids.get(q)
+            row["accepted"] = q in accepted
+        coherent_rows["scope"] = report["scope"]
+        report["coherent_port_projection"] = coherent_rows
     if cluster_rows is not None:
         for row in cluster_rows:
             p = (tuple(row["boundary_a"]), tuple(row["boundary_b"]))
