@@ -110,8 +110,9 @@ Both commands are read-only with respect to the BAM and existing reports,
 require a new output filename, and do not produce candidates. The effective
 discovery snapshot is marked as a *linked* plan, not an ordinary depth
 discovery report. Do not pass it off as an unchanged automatic depth
-discovery or dosage baseline. The reconstruction/UI integration and fresh
-end-to-end evaluation are distinct next steps.
+discovery or dosage baseline. The planner now also has a separate experimental [end-to-end reconstruction
+workflow](LINKED_RECONSTRUCTION.md). Default UI integration and fresh
+independent end-to-end evaluation remain separate steps.
 
 ## Exact saved-preview replay
 
