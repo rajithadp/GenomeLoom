@@ -126,7 +126,7 @@ def test_open_plot_no_artificial_closure():
     p=compare_topologies(reconstruct(_graph(),SearchLimits(5,3)))["open_candidates"][0]
     fig=make_generated_candidate_figure(p,circular=False)
     assert "open graph walk" in fig.layout.title.text
-    assert "Exposed graph endpoint" in fig.data[-1].hovertemplate
+    assert "Exposed graph endpoint" in [t for t in fig.data if t.type=="bar"][-1].hovertemplate
     assert tuple(fig.layout.xaxis.range)==(0,p["traversal_length_bp"])
     with pytest.raises(ValueError,match="cannot be presented"):
         make_generated_candidate_figure(p,circular=True)
