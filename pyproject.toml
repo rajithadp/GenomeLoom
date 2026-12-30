@@ -47,5 +47,8 @@ Changelog = "https://github.com/rajithadp/GenomeLoom/blob/main/CHANGELOG.md"
 [tool.setuptools]
 packages = ["genomeloom"]
 
+[tool.setuptools.package-data]
+genomeloom = ["assets/*.png"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

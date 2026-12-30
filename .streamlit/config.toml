@@ -1,0 +1,3 @@
+# Restrained accent; retain Streamlit's light/dark background and text choices.
+[theme]
+primaryColor = "#0F766E"

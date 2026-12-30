@@ -25,11 +25,28 @@ except ImportError:                      # started straight from a source checko
     sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
     from genomeloom import tracks as T
 
-st.set_page_config(page_title="GenomeLoom", page_icon="🧬", layout="wide")
+# Keep the landing page and independent workspaces free of genome-viewer inputs.
+from genomeloom.home_view import GENOMELOOM_LOGO, WORKSPACES, show_home
 
-# Imported amplicons do not require a CN/SV viewer dataset or its display filters.
-view_mode = st.sidebar.radio("Workspace", ["Genome viewer", "ecDNA analysis", "Amplicon Explorer"],
-                             key="workspace_mode")
+st.set_page_config(
+    page_title="GenomeLoom",
+    page_icon=str(GENOMELOOM_LOGO) if GENOMELOOM_LOGO.is_file() else "🧬",
+    layout="wide",
+)
+
+with st.sidebar:
+    if GENOMELOOM_LOGO.is_file():
+        icon, name = st.columns([1, 5], gap="small")
+        with icon:
+            st.image(str(GENOMELOOM_LOGO), width=36)
+        with name:
+            st.markdown("**GenomeLoom**")
+    else:
+        st.markdown("**GenomeLoom**")
+view_mode = st.sidebar.radio("Workspace", WORKSPACES, key="workspace_mode")
+if view_mode == "Home":
+    show_home()
+    st.stop()
 if view_mode == "ecDNA analysis":
     from genomeloom.analysis_view import show_analysis
 

@@ -11,7 +11,7 @@ def test_guided_analysis_examples_and_workspace_separation(tmp_path,monkeypatch)
     monkeypatch.chdir(tmp_path)
     monkeypatch.delenv("GENOMELOOM_ENABLE_ANALYSIS",raising=False)
     at=AppTest.from_file(str(app),default_timeout=30).run()
-    assert at.sidebar.radio(key="workspace_mode").value=="Genome viewer"
+    assert at.sidebar.radio(key="workspace_mode").value=="Home"
     at.sidebar.radio(key="workspace_mode").set_value("ecDNA analysis").run()
     assert not at.exception
     assert at.radio(key="guided_workflow").value=="Automatic analysis (GenomeLoom)"

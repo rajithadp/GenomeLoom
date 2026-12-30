@@ -30,7 +30,7 @@ def test_optional_workspace_switch(tmp_path, monkeypatch):
     monkeypatch.chdir(tmp_path)
     at = AppTest.from_file(str(app), default_timeout=30).run()
     assert not at.exception
-    assert at.sidebar.radio(key="workspace_mode").value == "Genome viewer"
+    assert at.sidebar.radio(key="workspace_mode").value == "Home"
     at.sidebar.radio(key="workspace_mode").set_value("Amplicon Explorer").run()
     assert not at.exception
     assert at.title[0].value == "Amplicon Explorer"

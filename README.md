@@ -1,24 +1,46 @@
-# GenomeLoom
+<p align="center">
+  <img src="genomeloom/assets/genomeloom_logo.png" alt="GenomeLoom logo" width="128">
+</p>
 
-**Explore genomes and reconstruct candidate extrachromosomal DNA (ecDNA) structures in an interactive browser.**
+<h1 align="center">GenomeLoom</h1>
 
-GenomeLoom helps researchers inspect genomic changes, including amplified regions in cancer, without writing plotting code. It combines an interactive genome viewer with a separate, experimental ecDNA analysis workspace.
+<p align="center"><strong>Explore genomic architecture</strong></p>
 
-![GenomeLoom genome viewer showing copy number, structural variants and gene annotations](docs/overview.png)
+<p align="center">
+  Interactive long-read genome visualization, amplified DNA analysis and structural interpretation.
+</p>
 
-## Choose what you want to do
+<p align="center">
+  <a href="LICENSE"><img alt="MIT licence" src="https://img.shields.io/badge/license-MIT-0F766E"></a>
+  <a href="pyproject.toml"><img alt="Python 3.10+" src="https://img.shields.io/badge/Python-3.10%2B-2563EB"></a>
+  <a href="docs/VALIDATION_STATUS.md"><img alt="Research software" src="https://img.shields.io/badge/status-research%20software-64748B"></a>
+</p>
 
-| Workspace | What you can do | What you need |
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#workspaces">Workspaces</a> ·
+  <a href="docs/README.md">Documentation</a> ·
+  <a href="docs/VALIDATION_STATUS.md">Validation</a> ·
+  <a href="https://github.com/rajithadp/GenomeLoom/issues">Issues</a>
+</p>
+
+![GenomeLoom example showing genomic copy number, SV junctions, genes and methylation across two windows](docs/overview.png)
+
+GenomeLoom brings copy number, structural variation, gene annotations, phased methylation and candidate amplification structures into a local-first Streamlit workspace. Run it on your own computer or trusted research infrastructure; no hosted analysis service is required.
+
+## Workspaces
+
+| Workspace | Explore | Inputs |
 | --- | --- | --- |
-| **Genome viewer** | Explore copy number, structural variants, genes and methylation. | Existing analysis tracks, such as VCF, BED, bedGraph or bedMethyl files, or an EPI2ME output folder. |
-| **ecDNA analysis** | Automatically discover amplified regions and reconstruct candidate circular structures with GenomeLoom. | A coordinate-sorted Oxford Nanopore whole-genome BAM and its BAI index. |
-| **Amplicon Explorer** | Visualize and compare reconstructions produced by other tools, such as AmpliconArchitect, CoRAL or Decoil. | Supported reconstruction files from those tools. |
+| **Genome viewer** | Multi-window copy number, structural-variant junctions, gene annotations, coverage and phased methylation. | ONT EPI2ME human/somatic variation outputs or supported VCF, BED, bedGraph, bedMethyl and annotation files. |
+| **ecDNA analysis** | Experimental discovery and bounded circular/open graph candidate generation, saved results, evidence inspection and optional external Decoil workflow. | Indexed coordinate-sorted ONT BAM, prepared graph or compatible saved results. |
+| **Amplicon Explorer** | Imported and caller-native path visualisation, graph inspection, annotations, comparison and report export. | Supported AmpliconArchitect, CoRAL or Decoil outputs. |
 
-You can use all three workspaces for the same sample, or use the Genome viewer on its own. The workspaces currently load their inputs separately; shared sample navigation is planned.
+The three workspaces have distinct input requirements. Candidate graph closure and caller reports are not proof of physical ecDNA localisation.
 
-## Install GenomeLoom
+## Quick start
 
-The easiest way to try the latest experimental ecDNA features is to install from the development branch using Conda on Linux or Windows Subsystem for Linux (WSL). Install [Conda](https://docs.conda.io/projects/conda/en/latest/user-guide/install/index.html) and Git first.
+For the actively developed ecDNA features, use the development branch in a Linux or WSL environment (Git and Conda required). The published package or main branch may lag the experimental development branch.
 
 ```bash
 git clone --branch feature/ecdna-explorer https://github.com/rajithadp/GenomeLoom.git
@@ -27,69 +49,73 @@ conda env create -f environment.yml
 conda activate genomeloom
 ```
 
-If you already have this repository and environment, use your existing installation instead of creating them again. Published package releases may not contain the latest development-branch features.
+If you already have this environment, activate it rather than recreating it. Optional dosage algorithms use SciPy (`python -m pip install -e '.[dosage]'`).
 
-## Try it without your own data
-
-From the GenomeLoom folder, generate a small invented dataset and start the app:
+Generate a small invented dataset and start the application:
 
 ```bash
 genomeloom-demo test_data SAMPLE
 genomeloom
 ```
 
-Open the local browser address shown in your terminal (usually `http://localhost:8501`).
+Open the local address displayed in your terminal, usually `http://localhost:8501`. Choose **Genome viewer**, set **Source** to **Output folder**, enter `test_data`, and select `SAMPLE`.
 
-1. Select **Genome viewer** from the sidebar.
-2. Set **Source** to **Output folder** and enter `test_data`.
-3. Choose `SAMPLE`, then explore the plot. Click a feature to navigate to its genomic region.
-
-To try reconstruction without downloading sequencing data, switch to **ecDNA analysis → GenomeLoom reconstruction** select **Invented example**, then click **Generate circular candidates**. The example is a demonstration, not a real biological result.
+For a no-data reconstruction example, choose **ecDNA analysis → GenomeLoom reconstruction → Invented example** and select **Generate circular candidates**. The example is synthetic and provides no biological validation. From Home, **Try a reconstruction example** takes you directly to this workflow.
 
 ## Use your own data
 
 ### Genome viewer
 
-Open **Genome viewer** and choose an existing EPI2ME `wf-human-variation` or `wf-somatic-variation` output folder, or upload individual supported files. Add gene annotations or methylation tracks when available. Use tracks from the same sample and reference assembly. Enter the regions you want to inspect and click features to zoom.
-
-[See the step-by-step genome viewer guide](docs/USER_GUIDE.md)
+Select an EPI2ME `wf-human-variation` or `wf-somatic-variation` output folder, or upload individual supported files. Add gene annotations and methylation tracks where available. Use a consistent sample and reference assembly. Choose regions and click features to navigate. See the [user guide](docs/USER_GUIDE.md).
 
 ### ecDNA analysis
 
-If you have an indexed, coordinate-sorted ONT whole-genome BAM, you can run GenomeLoom's automatic analysis without specifying a genomic region or installing an external ecDNA caller.
-
-Start the app locally with file access enabled:
+For a local coordinate-sorted, indexed ONT whole-genome BAM, opt in to file-access analysis mode on your own machine:
 
 ```bash
 GENOMELOOM_ENABLE_ANALYSIS=1 genomeloom --server.address 127.0.0.1
 ```
 
-1. Choose **ecDNA analysis → Automatic analysis (GenomeLoom)**.
-2. Enter your sample name, local BAM path and reference assembly (GRCh37 or GRCh38). Keep the `.bai` index beside the BAM.
-3. Confirm that the input and reference match, then select **Discover and reconstruct candidates**.
-4. Review the discovered amplified regions and any reconstructed candidates. Inspect circular or linear views and download the evidence reports.
-
-Keep the local session open during processing. GenomeLoom reads the BAM from your computer; you do not need to upload a large file to a server. Use this file-access mode only on your own machine, not a public or shared server.
-
-If you have only raw FASTQ reads, align them first and create a sorted, indexed BAM. FASTQ alignment is not yet built into this workflow. The optional Decoil route and manual regional reconstruction are documented in the technical reference.
+Choose **ecDNA analysis → Automatic analysis (GenomeLoom)**, declare sample, BAM and assembly, confirm the inputs, then review the discovered regions and candidates. Keep the BAM index accessible. For raw FASTQs, perform alignment, sorting and indexing before using the BAM workflow. Do not enable privileged local-file access on a public or untrusted shared server. See the [technical reference](docs/TECHNICAL_REFERENCE.md) for separate advanced and experimental protocols.
 
 ### Amplicon Explorer
 
-Choose **Amplicon Explorer** to inspect existing reconstruction files. Use **Explore → Reconstructed paths** to start with a synthetic example or import supported AA/CoRAL cycles, or **Native & compare → Native reconstructions** for supported AA, CoRAL and Decoil inputs. The workspace also offers graph inspection, annotations, comparison and report export. It does not require running these callers again.
+Choose **Amplicon Explorer → Explore → Reconstructed paths** to start with an invented example or inspect supported reconstructed paths. **Native & compare → Native reconstructions** supports existing caller-native AmpliconArchitect, CoRAL and Decoil outputs. Inspect the declared reference and coordinate system before comparing tools. Imported results are not independently validated by this viewer.
 
 ## Research status
 
-GenomeLoom's automatic reconstruction is experimental and intended for research use, not clinical diagnosis. It independently generates circular candidates from aligned reads; it does not establish that a candidate is physically extrachromosomal. A missing candidate does not prove that ecDNA is absent. The search uses bounded region selection and graph traversal, and some structures may be missed. Independent biological accuracy and comparative performance are still being evaluated.
+GenomeLoom's automatic candidate generation is experimental. It does not establish physical circularity or extrachromosomal localisation. Detection depends on coverage, graph connectivity, read evidence and declared search limits; missing candidates do not prove absence. Amplified linear DNA can produce closed graph walks. The software is not intended for clinical decision-making.
 
-## Documentation and support
+See [validation status](docs/VALIDATION_STATUS.md) for frozen external-template benchmarks, negative-control findings and limitations, and [validation utilities](validation/README.md) for research scripts. Passing software tests and reproducing a saved graph are not independent biological validation.
 
-- [Genome viewer user guide](docs/USER_GUIDE.md) — walkthroughs, data formats and examples.
-- [Technical reference](docs/TECHNICAL_REFERENCE.md) — analysis methods, input specifications, limitations, validation, advanced workspaces and developer instructions.
-- [Release notes](CHANGELOG.md)
-- [Report a problem or suggest a feature](https://github.com/rajithadp/GenomeLoom/issues)
+## Repository guide
 
-## Citation and license
+```text
+GenomeLoom/
+├── genomeloom/        application, plotting and analysis modules
+├── docs/              user guides, method descriptions and research status
+├── tests/             software regression and unit tests
+├── validation/        research validation and benchmark scripts
+├── environment.yml    Conda environment
+├── pyproject.toml     package metadata and dependencies
+└── CITATION.cff       citation metadata
+```
 
-Developed by Rajitha Don. If you use GenomeLoom in your research, please cite the software using [CITATION.cff](CITATION.cff) and record the version or Git commit used. GenomeLoom is released under the [MIT license](LICENSE).
+- [Documentation index](docs/README.md)
+- [User guide](docs/USER_GUIDE.md)
+- [Technical reference](docs/TECHNICAL_REFERENCE.md)
+- [Validation and benchmarking](validation/README.md)
+- [Changelog](CHANGELOG.md)
+- [Report an issue or suggest an improvement](https://github.com/rajithadp/GenomeLoom/issues)
 
-[Validation and benchmarking scripts](validation/README.md)
+To run the regression suite in the GenomeLoom environment:
+
+```bash
+python -m pytest -q
+```
+
+Keep large or sensitive datasets and generated benchmark outputs outside the Git checkout. Record checksums, versions and exact commands when sharing research results.
+
+## Citation and licence
+
+Developed by Rajitha Don. Cite the software using [CITATION.cff](CITATION.cff) and record the precise version or Git commit used in your analysis. Released under the [MIT licence](LICENSE).
