@@ -59,7 +59,7 @@ def _canonical_cycle(states, edges):
     return min(rotation(fwd), rotation(rev))
 
 
-def _search(segments, junctions, adj, limits, circular):
+def _search(segments, junctions, adj, limits, circular, *, conditional_ends=()):
     """Iterative DFS, with circles anchored immediately after a variant edge.
 
     A variant-containing cycle has at least one such anchor. Restrict its variant
@@ -71,12 +71,16 @@ def _search(segments, junctions, adj, limits, circular):
     per-atom multiplicity cap bounds every path by segments * multiplicity, even
     with a long uninterrupted reference run. No Python recursion depth dependence.
     """
+    conditional_ends = frozenset(conditional_ends)
+    if circular and conditional_ends:
+        raise ValueError("Conditional terminals apply only to open walks.")
     if circular:
         starts = sorted({nxt for links in adj.values() for nxt, j in links
                          if junctions[j].kind == "variant"})
     else:
         starts = sorted((s, d) for s in segments for d in ("+", "-")
-                        if not adj.get(_flip((s, d)), ()))
+                        if not adj.get(_flip((s, d)), ())
+                        or _flip((s, d)) in conditional_ends)
     found = set()
     stop = None
     stats = dict(expansions=0, closures_examined=0, terminal_walks_examined=0,
@@ -103,18 +107,26 @@ def _search(segments, junctions, adj, limits, circular):
             counts = Counter({start[0]: 1})
             variants = 0
             stack = [iter(adj.get(start, ()))]
+            terminal_examined = [False]
             stats["max_atom_occurrences_visited"] = max(stats["max_atom_occurrences_visited"], 1)
             while stack and not stop:
-                # Visit each exposed terminal exactly once, including isolated atoms.
-                if not circular and not adj.get(states[-1], ()):
+                # A conditional terminal can also have outgoing links. Admit its
+                # endpoint once per DFS frame, but continue traversing its links.
+                first_visit = not terminal_examined[-1]
+                terminal_examined[-1] = True
+                if (not circular and first_visit and
+                        (not adj.get(states[-1], ()) or states[-1] in conditional_ends)):
                     stats["terminal_walks_examined"] += 1
                     if variants and variants + 1 == target:
                         admit(canonical_open(tuple(states), tuple(edges)))
                     elif not variants:
                         stats["reference_only_skipped"] += 1
+                if stop:
+                    break
                 nxt_j = next(stack[-1], None)
                 if nxt_j is None:
                     stack.pop()
+                    terminal_examined.pop()
                     if stack:
                         counts[states.pop()[0]] -= 1
                         variants -= int(junctions[edges.pop()].kind == "variant")
@@ -156,18 +168,50 @@ def _search(segments, junctions, adj, limits, circular):
                 variants = n_variants
                 stats["max_atom_occurrences_visited"] = max(stats["max_atom_occurrences_visited"], len(states))
                 stack.append(iter(adj.get(nxt, ())))
+                terminal_examined.append(False)
         if stop:
             break
         completed = target
-    return sorted(found), starts, dict(
+    # Conditional termination permits a candidate and its extended prefix to
+    # coexist. Their corresponding outgoing tokens may be None vs a string.
+    # Preserve the original ordering in the default (non-conditional) search.
+    ordered = (sorted(found, key=lambda t: tuple((s, d, j or "") for s, d, j in t))
+               if conditional_ends else sorted(found))
+    return ordered, starts, dict(
         status="Truncated" if stop else "Complete_within_declared_bounds",
         stop_reason=stop, completed_reference_run_bound=completed, **stats,
         scope="Increasing exact run-count layers share one budget; raw oriented edges consume expansion budget including repeated work and reference transitions."
     )
 
 
-def reconstruct_reference_runs(graph, limits=ReferenceRunLimits(), *, regions=None):
-    """Separate report; do not pass it off as a native reconstruction report."""
+def _conditional_end_states(segments, adj, ports):
+    """Resolve explicit (segment ID, L/R) connected-port hypotheses."""
+    if not isinstance(ports, (tuple, list)):
+        raise ValueError("Conditional terminal ports must be a list or tuple.")
+    ends = set()
+    for port in ports:
+        if not isinstance(port, (tuple, list)) or len(port) != 2:
+            raise ValueError("Conditional terminal port requires segment ID and side.")
+        sid, side = port
+        if not isinstance(sid, str) or sid not in segments or side not in ("L", "R"):
+            raise ValueError("Unknown conditional terminal port.")
+        state = (sid, "-" if side == "L" else "+")
+        if state in ends:
+            raise ValueError("Duplicate conditional terminal port.")
+        if not adj.get(state, ()):
+            raise ValueError("Conditional terminal port is already exposed.")
+        ends.add(state)
+    return frozenset(ends)
+
+
+def reconstruct_reference_runs(graph, limits=ReferenceRunLimits(), *, regions=None,
+                               conditional_terminal_ports=None):
+    """Separate report. Default behavior/schema remain exactly unchanged.
+
+    Explicit connected-port hypotheses are experimental, not physical ends.
+    Open walks may terminate at these ports AND may traverse their edges.
+    Circular search and all structural/search bounds remain unchanged.
+    """
     limits.validate()
     segments, junctions, adj, chains = validate_graph(graph)
     graph_digest = hashlib.sha256(_json_bytes(graph)).hexdigest()
@@ -175,7 +219,11 @@ def reconstruct_reference_runs(graph, limits=ReferenceRunLimits(), *, regions=No
                   {(r["chrom"], r[k], d) for r in regions
                    for k, d in (("start0", "L"), ("end0", "R"))})
     ct, _, cs = _search(segments, junctions, adj, limits, True)
-    ot, starts, os = _search(segments, junctions, adj, limits, False)
+    opt_in = conditional_terminal_ports is not None
+    conditional_ends = (_conditional_end_states(segments, adj, conditional_terminal_ports)
+                        if opt_in else frozenset())
+    ot, starts, os = _search(segments, junctions, adj, limits, False,
+                             conditional_ends=conditional_ends)
     circles = [_candidate(t, segments, junctions, graph["assembly"]) for t in ct]
     opens = [_open_candidate(t, segments, junctions, graph["assembly"], boundaries) for t in ot]
     for rows, circular in ((circles, True), (opens, False)):
@@ -205,16 +253,33 @@ def reconstruct_reference_runs(graph, limits=ReferenceRunLimits(), *, regions=No
                 n_matched_chains=None if ids is None else len(ids))
         rows.sort(key=lambda c:(-(c["chain_compatibility"]["n_matched_chains"] or 0),
                                 c["reference_run_occurrences"], c["fragment_occurrences"], c["id"]))
-    return dict(schema_version=1, method=METHOD, scope=SCOPE, source_graph=deepcopy(graph),
+    result = dict(schema_version=1, method=METHOD, scope=SCOPE, source_graph=deepcopy(graph),
         graph_sha256=graph_digest, limits=asdict(limits), circular_search=cs, open_search=os,
         both_searches_complete_within_bounds=(
             cs["status"]==os["status"]=="Complete_within_declared_bounds"),
-        exposed_ports=[_endpoint(_entry(s), segments, boundaries) for s in starts],
+        exposed_ports=[_endpoint(_entry(s), segments, boundaries) for s in starts
+                       if not adj.get(_flip(s), ())],
         n_circular_candidates=len(circles), n_open_candidates=len(opens),
         circular_candidates=circles, open_candidates=opens,
         chain_comparison=dict(status=status, work_upper_bound=work, assignments=assignments),
         full_lap_embedding="Not_assessed_in_this_experimental_report",
         physical_localisation="Not_assessed")
+    if opt_in:
+        eligible = {tuple(_entry(_flip(s))) for s in conditional_ends}
+        result.update(
+            method="GenomeLoom experimental conditional-terminal reference-run search v0.1",
+            scope=SCOPE + " Open endpoints may additionally use explicitly supplied connected-port hypotheses; these are not confirmed molecular termini.",
+            terminal_policy="Exposed_or_explicit_conditional_ports",
+            conditional_terminal_ports=[_endpoint(p, segments, boundaries)
+                                        for p in sorted(eligible)],
+            eligible_terminal_ports=[_endpoint(_entry(s), segments, boundaries)
+                                     for s in starts])
+        for c in opens:
+            c["terminal_eligibility"] = {
+                label: ("Conditional" if (c[label]["segment"], c[label]["side"]) in eligible
+                        else "Exposed")
+                for label in ("start_port", "end_port")}
+    return result
 
 
 def refinement_witness(candidate, graph, limits, *, circular, enumeration=None):

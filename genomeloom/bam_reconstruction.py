@@ -257,7 +257,8 @@ def _chain_signature(states,edges):
 
 def build_graph_from_records(records,regions,*,sample,assembly,settings=EvidenceSettings(),
                              blocked_keys=(),source=None,fetch_diagnostics=None,audit=None,
-                             _experimental_recovered=None, _experimental_port_tolerance=0):
+                             _experimental_recovered=None, _experimental_port_tolerance=0,
+                             _experimental_reference_continuity=False):
     """Pure evidence assembly, shared with the indexed-BAM path and fixtures."""
     settings.validate()
     regions=validate_regions(regions)
@@ -272,6 +273,16 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
         raise ValueError("Shared-port projection requires exact mode without an observer.")
     if recovered and (settings.breakpoint_tolerance_bp or audit is not None):
         raise ValueError("Experimental recovered links require exact mode without an observer.")
+    if type(_experimental_reference_continuity) is not bool:
+        raise ValueError("Invalid experimental reference continuity switch.")
+    if _experimental_reference_continuity:
+        from genomeloom.reference_continuity import (
+            ANCHOR, METHOD as CONTINUITY_METHOD, SCOPE as CONTINUITY_SCOPE,
+            policy as continuity_policy, reference_support_class,
+        )
+        if (settings.reference_anchor != ANCHOR or settings.breakpoint_tolerance_bp
+                or _experimental_port_tolerance != 20 or recovered or audit is not None):
+            raise ValueError("Bounded reference continuity requires the coherent 20 bp baseline without recovery or observer.")
     recovered_seen={}
     blocked=set(blocked_keys)
     diag=Counter(fetch_diagnostics or {})
@@ -487,6 +498,7 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
     evidence={s["id"]:dict(segment_id=s["id"],chrom=s["chrom"],start0=s["start0"],end0=s["end0"],
                matched_alignment_bases=0,keys=set()) for s in segments}
     ref_support=defaultdict(set)
+    exact_ref_support=defaultdict(set) if _experimental_reference_continuity else None
     # Calculate coverage only from actual detailed records, clipping at each
     # segment. Multiple distinct alignments of one read can contribute bases.
     # This is deliberately not a depth-to-copy-number calibration.
@@ -503,7 +515,16 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
         if not r.structural_eligible or r.read_key in blocked:
             continue
         for left,right in ref_pairs:
-            if left["chrom"]==a.chrom and _block_spans(r.matched_blocks,left["end0"],settings.reference_anchor):
+            if left["chrom"]!=a.chrom:
+                continue
+            if _experimental_reference_continuity:
+                kind=reference_support_class(r,left["end0"],settings.reference_anchor)
+                if kind is not None:
+                    pair=(left["id"],right["id"])
+                    ref_support[pair].add(r.read_key)
+                    if kind=="Contiguous_anchor":
+                        exact_ref_support[pair].add(r.read_key)
+            elif _block_spans(r.matched_blocks,left["end0"],settings.reference_anchor):
                 ref_support[left["id"],right["id"]].add(r.read_key)
     depth=[]
     for s in segments:
@@ -533,10 +554,13 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
         pair=(left["id"],right["id"])
         keys=ref_support[pair]
         if len(keys)>=settings.min_reference_read_keys:
+            extra=(dict(n_contiguous_read_keys=len(exact_ref_support[pair]),
+                        n_bounded_only_read_keys=len(keys-exact_ref_support[pair]))
+                   if _experimental_reference_continuity else {})
             ref_ids[pair]=add((pair[0],"R"),(pair[1],"L"),"reference",len(keys),
                                boundary_a=[left["chrom"],left["end0"],"R"],
                                boundary_b=[right["chrom"],right["start0"],"L"],
-                               min_query_gap_bp=None,max_query_gap_bp=None)
+                               min_query_gap_bp=None,max_query_gap_bp=None,**extra)
         else:
             diag["reference_boundaries_below_support"]+=1
     if len(junctions)>MAX_JUNCTIONS:
@@ -563,7 +587,10 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
                 if audit is not None:
                     audit.note_bridge(key,"missing_accepted_reference_edge")
                 return None
-            if not _block_spans(record.matched_blocks,x["end0"],settings.reference_anchor):
+            spans=(reference_support_class(record,x["end0"],settings.reference_anchor) is not None
+                   if _experimental_reference_continuity else
+                   _block_spans(record.matched_blocks,x["end0"],settings.reference_anchor))
+            if not spans:
                 if audit is not None:
                     audit.note_bridge(key,"middle_record_lacks_reference_anchor")
                 return None
@@ -687,6 +714,11 @@ def build_graph_from_records(records,regions,*,sample,assembly,settings=Evidence
             endpoint_span_order="Chromosome, boundary side, coordinate order.",
             scope="Geometric grouping only, potentially distinct events; no realignment or physical ecDNA classification.",
             clusters=cluster_rows)
+    if _experimental_reference_continuity:
+        report["method"]=CONTINUITY_METHOD
+        report["scope"]=CONTINUITY_SCOPE
+        report["reference_continuity_policy"]=continuity_policy()
+        report["coherent_port_projection"]["scope"]=CONTINUITY_SCOPE
     return report
 
 

@@ -15,8 +15,8 @@ class GeneratedPlots(unittest.TestCase):
         self.assertEqual(c["traversal_length_bp"],3500)
         f=make_generated_candidate_figure(c,circular=False)
         self.assertEqual(tuple(f.layout.xaxis.range),(0,3500))
-        self.assertEqual([x.base[0] for x in f.data],[0,1000,1700,2700])
-        self.assertEqual([x.x[0] for x in f.data],[1000,700,1000,800])
+        self.assertEqual([x.base[0] for x in f.data if x.type=="bar"],[0,1000,1700,2700])
+        self.assertEqual([x.x[0] for x in f.data if x.type=="bar"],[1000,700,1000,800])
         ring=make_generated_candidate_figure(c)
         bars=[x for x in ring.data if x.type=="barpolar"]
         self.assertAlmostEqual(sum(x.width[0] for x in bars),360)

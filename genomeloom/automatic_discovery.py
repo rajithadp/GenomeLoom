@@ -10,6 +10,7 @@ from collections import Counter
 from dataclasses import asdict
 import hashlib
 import json
+import math
 from pathlib import Path
 import re
 import statistics
@@ -129,13 +130,22 @@ def parse_window_depths(text, lengths, *, legacy_progress=False):
     return [(*key, counts[key]) for key in expected], len(progress)
 
 
-def rank_regions(rows):
-    """Fixed pilot: exactly the same primary-depth thresholds as the notebook."""
+def rank_regions(rows, *, relative_threshold=None, min_region_bp=None):
+    """Rank fixed-window seeds; defaults preserve the original pilot exactly.
+
+    Explicit overrides are used only by the separate experimental protocol.
+    No discovery defaults or window/coverage filters are changed.
+    """
+    relative_threshold = FOLD_THRESHOLD if relative_threshold is None else relative_threshold
+    min_region_bp = MIN_REGION_BP if min_region_bp is None else min_region_bp
+    if (type(relative_threshold) not in (int, float) or not math.isfinite(relative_threshold)
+            or relative_threshold <= 0 or type(min_region_bp) is not int or min_region_bp <= 0):
+        raise ValueError("Invalid experimental discovery threshold or minimum seed span.")
     full = [n / (end - start) for _, start, end, n in rows if end - start == WINDOW_BP]
     if not full:
         raise ValueError("No complete 100 kb windows for a median baseline.")
     baseline = statistics.median(full)
-    threshold = max(MIN_DEPTH, FOLD_THRESHOLD * baseline)
+    threshold = max(MIN_DEPTH, relative_threshold * baseline)
     regions, group = [], []
 
     def retain():
@@ -144,7 +154,7 @@ def rank_regions(rows):
         chrom, start = group[0][:2]
         end = group[-1][2]
         length = end - start
-        if length >= MIN_REGION_BP:
+        if length >= min_region_bp:
             depth = sum(r[3] for r in group) / length
             regions.append(dict(chrom=chrom, start0=start, end0=end, length_bp=length,
                                 windows=len(group), mean_depth=round(depth, 3),
